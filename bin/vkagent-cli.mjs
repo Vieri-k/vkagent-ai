@@ -12,12 +12,13 @@ import { TOOLS } from "../src/tools.mjs";
 import { cleanHistory, listSessions, loadSession, latestSession, newSessionId, removeSession, saveSession } from "../src/session.mjs";
 import { startRepl } from "../src/repl.mjs";
 
-const VERSION = "1.1.1";
+const VERSION = "1.1.2";
 
 const HELP = `VK Agent CLI v${VERSION} — coding agent terminal (OpenAI-compatible)
 
 Pemakaian:
   vkagent-cli login [--site <url>] [--device <nama>]   login akun (device flow), wajib sebelum dipakai
+                                                      --site opsional: default https://vkagent-ai.vieni.my.id
   vkagent-cli whoami                  tampilkan akun yang sedang login
   vkagent-cli logout                  cabut token akun di perangkat ini
   vkagent-cli                         masuk REPL interaktif (streaming + sesi)
@@ -81,7 +82,7 @@ function requireLogin(cfg) {
 function requireReady(cfg) {
   if (!requireLogin(cfg)) return false;
   if (ready(cfg)) return true;
-  console.error("vkagent-cli belum lengkap. Jalankan: vkagent-cli login --site <url> --base-url <url> --model <nama>");
+  console.error("vkagent-cli belum lengkap. Jalankan: vkagent-cli config set baseUrl <url-gateway>/v1 lalu vkagent-cli config set model <nama>");
   process.exitCode = 1;
   return false;
 }
@@ -90,7 +91,7 @@ async function cmdLogin(flags) {
   const cfg0 = await loadConfig();
   const siteUrl = String(flags.site || flags["site-url"] || cfg0.siteUrl || "").replace(/\/+$/, "");
   if (!siteUrl) {
-    console.error("siteUrl belum diatur. Jalankan: vkagent-cli login --site <url-situs-akun> (atau set VKAGENT_CLI_SITE).");
+    console.error("siteUrl kosong. Jalankan: vkagent-cli login (default https://vkagent-ai.vieni.my.id) atau --site <url-situs-akun>.");
     process.exitCode = 1;
     return;
   }
@@ -155,7 +156,7 @@ async function cmdLogin(flags) {
   console.log("Token tersimpan di " + CONFIG_FILE + " (mode 600)");
 
   if (saved && !ready(saved)) {
-    console.log("Lengkapi gateway/model: vkagent-cli login --site ... --base-url ... --model ...");
+    console.log("Lengkapi endpoint/model: vkagent-cli config set baseUrl <url-gateway>/v1 lalu vkagent-cli config set model <nama>");
   } else if (process.stdin.isTTY && !flags["no-repl"]) {
     const cfg = await applyCliFlags(saved, flags);
     await startRepl({ cfg, policy: cfg.policy });

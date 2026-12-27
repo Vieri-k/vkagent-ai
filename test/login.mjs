@@ -187,6 +187,15 @@ r = await cli(["version"]);
 assert.match(r.stdout.trim(), /^1\.1\./);
 ok("help & version memuat perintah login/whoami/logout");
 
+// 9) default siteUrl tanpa --site / env: langsung situs dev, tidak perlu isi manual
+{
+  const envNoSite = { ...env, VKAGENT_CLI_HOME: path.join(tmp, "kosong"), VKAGENT_CLI_CONFIG: path.join(tmp, "kosong", "config.json") };
+  delete envNoSite.VKAGENT_CLI_SITE;
+  const { stdout } = await execFileP(process.execPath, [bin, "config", "show"], { env: envNoSite, cwd: tmp });
+  assert.equal(JSON.parse(stdout).siteUrl, "https://vkagent-ai.vieni.my.id");
+  ok("default: siteUrl = https://vkagent-ai.vieni.my.id (login tanpa --site)");
+}
+
 site.close();
 await fs.rm(tmp, { recursive: true, force: true });
 console.log(`\nSEMUA UJI LOGIN LULUS (${passed})`);

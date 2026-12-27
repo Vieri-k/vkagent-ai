@@ -9,8 +9,9 @@ export const SESSION_DIR = path.join(HOME_DIR, "sessions");
 export const DEFAULTS = {
   // Tanpa endpoint default: wajib diisi pengguna (--base-url / VKAGENT_CLI_BASE_URL / config set).
   baseUrl: "",
-  // Situs login akun (device flow: /device?code=...). Tanpa default, wajib diisi pengguna.
-  siteUrl: "",
+  // Situs login akun (device flow: /device?code=...). Default = situs dev vkagent-ai.
+  // Untuk produksi (domain .id/.com) cukup timpa: --site <url> / VKAGENT_CLI_SITE / config set siteUrl.
+  siteUrl: "https://vkagent-ai.vieni.my.id",
   // Token akun hasil `vkagent-cli login` (vk_live_...). Wajib ada sebelum run/exec/repl/doctor.
   cliToken: "",
   cliTokenExpiresAt: "",

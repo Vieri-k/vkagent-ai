@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Dorong repo vkagent-cli ke GitHub + buat Release v1.1.1 (lampirkan .tgz).
+# Dorong repo vkagent-cli ke GitHub + buat Release v1.1.2 (lampirkan .tgz).
 # Pemakaian: bash scripts/push-github.sh git@github.com:<owner>/vkagent-cli.git
 # Butuh: git + (opsional) gh CLI yang sudah login untuk membuat Release otomatis.
 set -euo pipefail
@@ -13,14 +13,14 @@ cd "$(dirname "$0")/.."
 git remote remove origin 2>/dev/null || true
 git remote add origin "$URL"
 git push -u origin main
-git push origin v1.1.1
+git push origin v1.1.2
 
 if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-  gh release create v1.1.1 vkagent-cli-1.1.1.tgz \
-    --title "vkagent-cli v1.1.1" \
-    --notes-file RELEASE-v1.1.1.md
+  gh release create v1.1.2 vkagent-cli-1.1.2.tgz \
+    --title "vkagent-cli v1.1.2" \
+    --notes-file RELEASE-v1.1.2.md
 else
   echo "gh CLI tidak ada / belum login."
-  echo "Buat Release manual di GitHub: tag v1.1.1, judul 'vkagent-cli v1.1.1',"
-  echo "lampirkan vkagent-cli-1.1.1.tgz, isi catatan dari RELEASE-v1.1.1.md."
+  echo "Buat Release manual di GitHub: tag v1.1.2, judul 'vkagent-cli v1.1.2',"
+  echo "lampirkan vkagent-cli-1.1.2.tgz, isi catatan dari RELEASE-v1.1.2.md."
 fi

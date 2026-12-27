@@ -1,4 +1,4 @@
-# VK Agent CLI (`vkagent-cli`) v1.1.1
+# VK Agent CLI (`vkagent-cli`) v1.1.2
 
 Coding agent terminal untuk **agen CLI** (OpenAI-compatible), pelengkap `vkagent` v2.0.0
 yang dipakai untuk server/gateway. Nol dependensi (Node >= 20), paket `.tgz` ±12 kB.
@@ -18,15 +18,18 @@ Bedanya dengan `vkagent`:
 
 ```bash
 cd workspace/developer/vkagent-cli
-npm install -g ./vkagent-cli-1.1.1.tgz     # atau: npm install -g .
+npm install -g ./vkagent-cli-1.1.2.tgz     # atau: npm install -g .
 
-vkagent-cli login --site <url-situs-akun> --base-url <url-gateway>/v1 --model op/gpt-6.3-astra --workdir /srv/proyek
+vkagent-cli login                              # buka URL, login di browser, klik Setujui (site default: https://vkagent-ai.vieni.my.id)
+vkagent-cli config set baseUrl <url-gateway>/v1
+vkagent-cli config set model op/gpt-6.3-astra
+vkagent-cli config set workdir /srv/proyek
 vkagent-cli doctor --ping
 ```
 
 **Di server kosong:** folder `workspace/developer/vkagent-cli` tidak ada di sana. Bawa file
-`vkagent-cli-1.1.1.tgz` (scp dari server build) atau publish ke npm dulu, pastikan Node 20+,
-lalu `sudo npm install -g ./vkagent-cli-1.1.1.tgz`. Panduan lengkap langkah demi langkah (termasuk
+`vkagent-cli-1.1.2.tgz` (scp dari server build) atau publish ke npm dulu, pastikan Node 20+,
+lalu `sudo npm install -g ./vkagent-cli-1.1.2.tgz`. Panduan lengkap langkah demi langkah (termasuk
 login akun, isi endpoint model, troubleshooting): `workspace/06-reports/developer/2026-12-27-panduan-instalasi-vkagent-cli-server-kosong.md`
 atau jalankan `scripts/install-server-kosong.sh` di server tujuan.
 
@@ -54,13 +57,14 @@ Token tersimpan di ~/.vkagent-cli/config.json (mode 600)
   juga dari halaman **Akun** di situs.
 - Status lain: `pending`, `expired`, `denied`, `consumed` — CLI berhenti dengan pesan jelas.
 
-Site login bisa lewat flag atau env: `--site <url>` / `VKAGENT_CLI_SITE`. **Tanpa default** — `--site` wajib diisi saat login pertama.
+Site login **default ke `https://vkagent-ai.vieni.my.id`** (situs dev), jadi `vkagent-cli login` cukup tanpa `--site`.
+Untuk produksi (domain `.id` / `.com`) timpa lewat flag atau env: `--site <url>` / `VKAGENT_CLI_SITE`, atau `vkagent-cli config set siteUrl <url>`.
 
 ## Perintah
 
 | Perintah | Fungsi |
 | :--- | :--- |
-| `vkagent-cli login [--site <url>] [--device <nama>]` | login akun (device flow), simpan token mode 600 |
+| `vkagent-cli login [--site <url>] [--device <nama>]` | login akun (device flow), simpan token mode 600; `--site` opsional (default situs dev) |
 | `vkagent-cli whoami` | tampilkan akun yang login + masa berlaku token |
 | `vkagent-cli logout` | cabut token akun di perangkat ini |
 | `vkagent-cli uninstall [--yes] [--keep-data] [--purge]` | copot agent di perangkat ini: cabut token, hapus config + sesi, opsional copot paket global |
@@ -102,7 +106,7 @@ echo "perbaiki bug di src/api.mjs" | vkagent-cli exec --json --workdir /srv/proy
 ```json
 {
   "baseUrl": "https://gateway-anda/v1",
-  "siteUrl": "https://situs-akun-anda",
+  "siteUrl": "https://vkagent-ai.vieni.my.id",
   "cliToken": "vk_live_***",
   "cliTokenExpiresAt": "2027-01-26T10:00:00.000Z",
   "account": "tirta",
@@ -186,4 +190,4 @@ npm login
 npm publish --access public
 ```
 
-Tanpa publish pun bisa dipasang dari server ini: `npm install -g ./vkagent-cli-1.1.1.tgz`.
+Tanpa publish pun bisa dipasang dari server ini: `npm install -g ./vkagent-cli-1.1.2.tgz`.
