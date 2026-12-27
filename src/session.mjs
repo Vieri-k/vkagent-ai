@@ -25,6 +25,35 @@ export async function loadSession(id) {
   return JSON.parse(raw);
 }
 
+/**
+ * Cari sesi dari id yang diketik pengguna: id lengkap, atau potongan awal yang unik
+ * (mis. 20261227-2217 -> 20261227-221711-k6qj). Hasil: { session } atau { error, code }.
+ */
+export async function findSession(id) {
+  const want = String(id || "").trim();
+  if (!want) {
+    return { error: "Id sesi kosong. Contoh: vkagent-cli --session 20261227-221711-k6qj continue", code: 2 };
+  }
+  const items = await listSessions();
+  const exact = items.find((s) => s.id === want);
+  if (exact) return { session: await loadSession(exact.id) };
+  const matches = items.filter((s) => String(s.id).startsWith(want));
+  if (matches.length === 1) return { session: await loadSession(matches[0].id) };
+  if (matches.length > 1) {
+    return {
+      error:
+        `Id sesi "${want}" cocok dengan ${matches.length} sesi: ` +
+        matches.map((m) => m.id).join(", ") +
+        ". Tulis id yang lebih lengkap.",
+      code: 2,
+    };
+  }
+  return {
+    error: `Sesi "${want}" tidak ditemukan. Lihat daftar: vkagent-cli sessions list`,
+    code: 1,
+  };
+}
+
 export async function latestSession(workdir) {
   const items = await listSessions();
   const filtered = workdir ? items.filter((s) => s.workdir === workdir) : items;

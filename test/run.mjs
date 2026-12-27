@@ -8,7 +8,7 @@
  *   6) schema, doctor, config masking
  */
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import http from "node:http";
 import os from "node:os";
@@ -82,7 +82,20 @@ await new Promise((resolve) => upstream.listen(0, "127.0.0.1", resolve));
 const baseUrl = `http://127.0.0.1:${upstream.address().port}/v1`;
 
 const env = { ...process.env, VKAGENT_CLI_CONFIG: cfgPath, VKAGENT_CLI_HOME: home };
-const cli = (args, extra = {}) => execFileP(process.execPath, [bin, ...args], { env, ...extra });
+// stdin selalu ditutup (EOF) supaya perintah yang membuka REPL (mis. `continue`) tidak menggantung.
+const cli = (args, extra = {}) =>
+  new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [bin, ...args], { env, ...extra, stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (d) => (stdout += d));
+    child.stderr.on("data", (d) => (stderr += d));
+    child.on("error", reject);
+    child.on("close", (code) => {
+      if (code === 0) resolve({ stdout, stderr, code });
+      else reject(Object.assign(new Error(`vkagent-cli ${args.join(" ")} keluar dengan kode ${code}`), { stdout, stderr, code }));
+    });
+  });
 
 // 1) init
 await cli(["init", "--base-url", baseUrl, "--key", "uji-kredensial-456", "--model", "mock-1", "--workdir", projectDir]);
@@ -144,6 +157,33 @@ const shown = (await cli(["sessions", "show", sid])).stdout;
 assert.match(shown, /user:/);
 await cli(["sessions", "rm", sid]);
 console.log("OK  sessions: list, show, rm jalan");
+
+// 5b) lanjutkan sesi TERTENTU: --session <id> [continue|run]
+await cli(["run", "sesi untuk diuji lanjut", "--quiet"]);
+const list2 = (await cli(["sessions", "list"])).stdout;
+assert.match(list2, /Lanjutkan sesi: vkagent-cli --session <id> continue/);
+const sid2 = list2.split(/\s+/)[0];
+const sesiBefore = JSON.parse(await fs.readFile(path.join(home, "sessions", sid2 + ".json"), "utf8"));
+const cont = await cli(["--session", sid2.slice(0, 8), "continue"]);
+assert.match(cont.stdout, new RegExp(`Melanjutkan sesi ${sid2}`), "continue --session harus membuka sesi itu");
+await cli(["run", "tambahan di sesi lama", "--quiet", "--session", sid2]);
+const sesiAfter = JSON.parse(await fs.readFile(path.join(home, "sessions", sid2 + ".json"), "utf8"));
+assert.ok(sesiAfter.messages.length > sesiBefore.messages.length, "riwayat sesi lama harus bertambah, bukan bikin sesi baru");
+console.log("OK  --session <id>: continue (potongan id) + run memakai riwayat sesi yang sama");
+const missing = await cli(["--session", "20990101-000000-zzzz", "continue"]).then(() => null, (e) => e);
+assert.ok(missing && /tidak ditemukan/.test(missing.stderr), "id sesi salah harus ditolak jelas");
+// potongan id dianggap ambigu hanya kalau ada >1 sesi yang cocok
+await cli(["run", "sesi kedua untuk uji ambigu", "--quiet"]);
+const allIds = (await cli(["sessions", "list"]))
+  .stdout.split("\n")
+  .filter((l) => /^\d{8}-\d{6}-/.test(l))
+  .map((l) => l.split(/\s+/)[0]);
+assert.ok(allIds.length >= 2, "butuh minimal 2 sesi untuk uji potongan ambigu");
+let prefixLen = 0;
+while (allIds.every((x) => x[prefixLen] && x[prefixLen] === allIds[0][prefixLen])) prefixLen++;
+const ambig = await cli(["--session", allIds[0].slice(0, prefixLen), "continue"]).then(() => null, (e) => e);
+assert.ok(ambig && /cocok dengan/.test(ambig.stderr) && ambig.code === 2, "potongan id ambigu ditolak (exit 2)");
+console.log("OK  --session salah/ambigu ditolak dengan pesan jelas");
 
 // 6) schema + config masking
 const schema = JSON.parse((await cli(["schema"])).stdout);

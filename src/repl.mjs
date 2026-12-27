@@ -133,7 +133,9 @@ async function startTuiRepl({ cfg, resume, policy, version, splashDone }) {
     if (text === "/session") {
       tui.add({
         kind: "info",
-        text: `sesi ${session.id} · ${cleanHistory(session.messages).length} pesan · model ${cfg.model} · izin ${cfg.policy} · ${cfg.workdir}`,
+        text:
+          `sesi ${session.id} · ${cleanHistory(session.messages).length} pesan · model ${cfg.model} · izin ${cfg.policy} · ${cfg.workdir}` +
+          `\nlanjutkan nanti: vkagent-cli --session ${session.id} continue`,
       });
       return true;
     }
@@ -376,6 +378,7 @@ async function startPlainRepl({ cfg, resume, policy }) {
     }
     if (text === "/session") {
       console.log(JSON.stringify({ id: session.id, workdir: cfg.workdir, model: cfg.model, pesan: session.messages.length }, null, 2));
+      console.log(`lanjutkan nanti: vkagent-cli --session ${session.id} continue`);
       return;
     }
     if (text.startsWith("/cwd")) {
@@ -485,16 +488,44 @@ async function startPlainRepl({ cfg, resume, policy }) {
     }
   };
 
+  // Baris ditampung lewat event: stdin dari pipa bisa langsung EOF sebelum async iterator
+  // dipasang, dan `for await (const line of rl)` akan menggantung menunggu selamanya.
+  const queued = [];
+  let wake = null;
+  let closed = false;
+  rl.on("line", (l) => {
+    if (wake) {
+      const w = wake;
+      wake = null;
+      w({ line: l });
+    } else queued.push(l);
+  });
+  rl.on("close", () => {
+    closed = true;
+    if (wake) {
+      const w = wake;
+      wake = null;
+      w({ done: true });
+    }
+  });
+  const nextLine = () =>
+    queued.length
+      ? Promise.resolve({ line: queued.shift() })
+      : closed
+        ? Promise.resolve({ done: true })
+        : new Promise((resolve) => (wake = resolve));
+
   if (resume) {
     const latest = await latestSession(cfg.workdir).catch(() => null);
     if (!latest && !resume.messages) console.log("(sesi terakhir tidak ditemukan, mulai bersih)");
   }
 
-  rl.prompt();
-  for await (const line of rl) {
+  while (true) {
+    if (!closed) rl.prompt();
+    const ev = await nextLine();
+    if (ev.done) break;
     if (running) continue;
-    await handle(line);
-    if (!rl.closed) rl.prompt();
+    await handle(ev.line);
   }
   if (session.messages.length) await saveSession(session).catch(() => {});
 }

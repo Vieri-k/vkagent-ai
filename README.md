@@ -7,7 +7,8 @@ Bedanya dengan `vkagent`:
 - **Streaming keluar** (delta teks tampil saat model menjawab, SSE bertahap).
 - **Tool khusus ngoding**: `bash`, `read_file` (bernomor baris), `write_file`, `edit_file`
   (pengganti teks persis, wajib cocok 1x), `grep` (regex + skip `node_modules`/`.git`), `list_dir`.
-- **Sesi** tersimpan di `~/.vkagent-cli/sessions/<id>.json` — bisa dilanjutkan (`continue`).
+- **Sesi** tersimpan di `~/.vkagent-cli/sessions/<id>.json` — tetap ada setelah logout, dan bisa
+  dilanjutkan sesi mana pun lewat `vkagent-cli --session <id> continue`.
 - **REPL interaktif** dengan slash command (`/help`, `/cwd`, `/model`, `/clear`, `/session`).
 - **Mode headless NDJSON** untuk dijalankan/dikendalikan CLI agent lain (`exec --json` + `schema`).
 - **Kebijakan izin**: `policy: auto` (default) atau `ask` (konfirmasi tiap tool; di non-TTY ditolak).
@@ -166,7 +167,10 @@ Untuk produksi (domain `.id` / `.com`) timpa lewat flag atau env: `--site <url>`
 | `vkagent-cli run "<tugas>"` | sekali jalan, cetak jawaban akhir (streaming) |
 | `vkagent-cli exec "<tugas>" --json` | headless, event NDJSON untuk agen CLI lain |
 | `vkagent-cli continue` | lanjutkan sesi terakhir di workdir ini |
-| `vkagent-cli sessions [list\|show <id>\|rm <id>]` | kelola riwayat sesi |
+| `vkagent-cli --session <id> continue` | lanjutkan sesi tertentu (id lengkap atau potongan awal yang unik) |
+| `vkagent-cli --session <id>` | buka terminal langsung di sesi itu |
+| `vkagent-cli --session <id> run "<tugas>"` | sekali jalan dengan riwayat sesi itu |
+| `vkagent-cli sessions [list\|show <id>\|resume <id>\|rm <id>]` | kelola riwayat sesi |
 | `vkagent-cli init [--base-url --key --model --workdir --ask --no-bash]` | tulis `~/.vkagent-cli/config.json` (mode 600); kredensial manual, opsional |
 | `vkagent-cli config show` / `set <field> <nilai>` | lihat / ubah config (kredensial dimasking) |
 | `vkagent-cli doctor [--ping]` | cek Node, config, status login, kredensial, workdir, ping model |
@@ -174,8 +178,8 @@ Untuk produksi (domain `.id` / `.com`) timpa lewat flag atau env: `--site <url>`
 | `vkagent-cli schema` | JSON tool manifest + format event + exit code |
 | `vkagent-cli version` / `help` | info |
 
-Flag umum: `--workdir <dir>`, `--model <nama>`, `--max-steps <n>`, `--ask`, `--yes`, `--json`,
-`--quiet`, `--verbose`, `--no-save`.
+Flag umum: `--session <id>`, `--continue`, `--workdir <dir>`, `--model <nama>`, `--max-steps <n>`,
+`--ask`, `--yes`, `--json`, `--quiet`, `--verbose`, `--no-save`.
 
 ## Format NDJSON (`exec --json`)
 

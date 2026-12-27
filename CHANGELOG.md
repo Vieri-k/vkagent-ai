@@ -2,6 +2,21 @@
 
 Semua perubahan penting paket `vkagent-cli`.
 
+## [1.2.4] — 2026-12-27
+
+- **Lanjutkan sesi tertentu setelah logout**: `vkagent-cli --session <id> continue` membuka
+  sesi yang id-nya disebut (id lengkap, atau potongan awal yang unik seperti `20261227-2217`).
+  Id salah / ambigu ditolak dengan pesan jelas dan exit code 1 / 2.
+- Bentuk lain: `vkagent-cli --session <id>` (buka terminal di sesi itu),
+  `vkagent-cli --session <id> run "<tugas>"` (sekali jalan dengan riwayat sesi itu),
+  `vkagent-cli sessions resume <id>`, dan `vkagent-cli sessions list` kini menampilkan
+  baris `Lanjutkan sesi: vkagent-cli --session <id> continue`.
+- `logout` tidak menghapus sesi; setelah login lagi CLI menyebut jumlah sesi tersimpan
+  beserta contoh perintah untuk melanjutkannya. `/session` di TUI dan mode `--plain`
+  menampilkan perintah `continue` untuk sesi yang sedang dibuka.
+- Perbaikan mode `--plain`: stdin yang langsung EOF (pipa, cron, agen lain) tidak lagi
+  membuat REPL menggantung — baris ditampung lewat event sehingga `continue` selesai normal.
+
 ## [1.2.3] — 2026-12-27
 
 - **Menu slash muncul otomatis saat mengetik `/`** di kotak input TUI: daftar perintah

@@ -9,12 +9,12 @@ import { deviceLogin, fetchCliConfig, fetchMe, revokeToken } from "../src/auth.m
 import { runAgent } from "../src/agent.mjs";
 import { chatCompletion } from "../src/llm.mjs";
 import { TOOLS } from "../src/tools.mjs";
-import { cleanHistory, listSessions, loadSession, latestSession, newSessionId, removeSession, saveSession } from "../src/session.mjs";
+import { cleanHistory, findSession, listSessions, loadSession, latestSession, newSessionId, removeSession, saveSession } from "../src/session.mjs";
 import { startRepl } from "../src/repl.mjs";
 import { runSplash, splashEnabled } from "../src/splash.mjs";
 import { checkUpdate, clearUpdateCache, downloadTgz, installTgz } from "../src/update.mjs";
 
-const VERSION = "1.2.3";
+const VERSION = "1.2.4";
 
 const HELP = `VK Agent CLI v${VERSION} — coding agent terminal (OpenAI-compatible)
 
@@ -27,10 +27,13 @@ Pemakaian:
   vkagent-cli run "<tugas>"           sekali jalan, cetak jawaban akhir
   vkagent-cli exec "<tugas>"          mode headless untuk agen CLI lain (--json = NDJSON event)
   vkagent-cli continue                lanjutkan sesi terakhir di direktori kerja ini
+  vkagent-cli --session <id> continue lanjutkan sesi tertentu (id dari: vkagent-cli sessions list)
+  vkagent-cli --session <id>          buka terminal langsung di sesi itu
+  vkagent-cli --session <id> run "…"  sekali jalan dengan riwayat sesi itu
   vkagent-cli init [--base-url <url>] [--key <kredensial>] [--model <nama>] [--workdir <dir>]
   vkagent-cli config [show | set <field> <nilai> | sync]
                                       sync = ambil ulang baseUrl + daftar model dari web VK Agent
-  vkagent-cli sessions [list | show <id> | rm <id>]
+  vkagent-cli sessions [list | show <id> | resume <id> | rm <id>]
   vkagent-cli doctor [--ping]
   vkagent-cli update [--auto] [--check] [--force]
                                       cek versi terbaru + pasang sendiri (--auto = tanpa tanya)
@@ -39,7 +42,8 @@ Pemakaian:
                                       copot agent di perangkat ini: cabut token, hapus config + sesi
   vkagent-cli version | help
 
-Flag umum: --workdir <dir> --model <nama> --max-steps <n> --ask --yes --json --quiet --verbose
+Flag umum: --session <id> --continue --workdir <dir> --model <nama> --max-steps <n>
+            --ask --yes --json --quiet --verbose
             --no-splash (langsung buka terminal tanpa loading screen)
             --plain (tanpa TUI — mode baris-per-baris, sama dengan VKAGENT_CLI_PLAIN=1)
             --alt-screen (TUI di layar alternatif; bawaan: digambar di layar utama)
@@ -267,6 +271,13 @@ async function cmdLogout() {
   if (cfg.cred === cfg.cliToken) patch.cred = "";
   await saveConfig(patch);
   console.log(res.ok ? "Token dicabut di server. Keluar dari akun." : "Token lokal dihapus (server tidak bisa dihubungi).");
+  // Sesi percakapan TIDAK dihapus saat logout: tetap ada di ~/.vkagent-cli/sessions
+  // supaya bisa dilanjutkan setelah login lagi.
+  const kept = await listSessions().catch(() => []);
+  if (kept.length) {
+    console.log(`Sesi tersimpan: ${kept.length} (tidak dihapus).`);
+    console.log(`Setelah login lagi, lanjutkan dengan: vkagent-cli --session ${kept[0].id} continue`);
+  }
 }
 
 function confirmLine(question) {
@@ -602,7 +613,18 @@ async function cmdRun(rest, flags, { oneShot = false } = {}) {
   const cfg = await applyCliFlags(await loadConfig(), flags);
   if (!(await requireReady(cfg))) return;
 
-  const session = flags.continue || flags.continue === true ? await latestSession(cfg.workdir) : null;
+  let session = null;
+  if (flags.session && flags.session !== true) {
+    const picked = await findSession(String(flags.session));
+    if (picked.error) {
+      console.error(picked.error);
+      process.exitCode = picked.code;
+      return;
+    }
+    session = picked.session;
+  } else if (flags.continue || flags.continue === true) {
+    session = await latestSession(cfg.workdir);
+  }
   const printer = makePrinter(flags);
   const ttyAsk = cfg.policy === "ask" && process.stdin.isTTY;
   const approve = ttyAsk
@@ -643,10 +665,29 @@ async function cmdRun(rest, flags, { oneShot = false } = {}) {
   if (result.aborted) process.exitCode = 130;
 }
 
+/** Ambil sesi dari --session <id> (kalau ada). Gagal -> cetak sebab + set exit code. */
+async function sessionFromFlags(flags) {
+  if (!flags.session) return { resume: null, error: false };
+  if (flags.session === true) {
+    console.error("Id sesi kosong. Contoh: vkagent-cli --session 20261227-221711-k6qj continue");
+    process.exitCode = 2;
+    return { resume: null, error: true };
+  }
+  const picked = await findSession(String(flags.session));
+  if (picked.error) {
+    console.error(picked.error);
+    process.exitCode = picked.code;
+    return { resume: null, error: true };
+  }
+  return { resume: picked.session, error: false };
+}
+
 async function cmdContinue(flags) {
   const cfg = await applyCliFlags(await loadConfig(), flags);
+  const picked = await sessionFromFlags(flags);
+  if (picked.error) return;
   if (!(await requireReady(cfg))) return;
-  const resume = await latestSession(cfg.workdir);
+  const resume = picked.resume || (await latestSession(cfg.workdir));
   if (!resume) {
     console.error("Belum ada sesi di " + cfg.workdir + ". Jalankan: vkagent-cli");
     process.exitCode = 1;
@@ -662,6 +703,7 @@ async function cmdSessions(args) {
     const items = await listSessions();
     if (!items.length) return console.log("(belum ada sesi)");
     for (const s of items) console.log(`${s.id}  ${s.updatedAt}  ${s.model}  ${s.workdir}  (${s.messages} pesan)`);
+    console.log("\nLanjutkan sesi: vkagent-cli --session <id> continue");
     return;
   }
   if (sub === "show") {
@@ -674,13 +716,17 @@ async function cmdSessions(args) {
     }
     return;
   }
+  if (sub === "resume") {
+    if (!args[1]) return console.error("Pemakaian: vkagent-cli sessions resume <id>");
+    return cmdContinue({ session: args[1] });
+  }
   if (sub === "rm") {
     if (!args[1]) return console.error("Pemakaian: vkagent-cli sessions rm <id>");
     await removeSession(args[1]);
     console.log("dihapus: " + args[1]);
     return;
   }
-  console.error("Pemakaian: vkagent-cli sessions [list | show <id> | rm <id>]");
+  console.error("Pemakaian: vkagent-cli sessions [list | show <id> | resume <id> | rm <id>]");
   process.exitCode = 2;
 }
 
@@ -748,14 +794,22 @@ try {
   else if (cmd === "schema") cmdSchema();
   else if (cmd === "uninstall") await cmdUninstall(flags);
   else if (cmd === "repl") {
-    const cfg = await applyCliFlags(await loadConfig(), flags);
-    if (!loggedIn(cfg)) {
-      // instalasi baru: langsung masuk alur login, bukan error config
-      if (process.stdin.isTTY) await cmdLogin(flags);
-      else if (requireLogin(cfg)) await startRepl({ cfg, policy: cfg.policy, version: VERSION });
-    } else if (await requireReady(cfg)) {
-      const splashed = await runBootSplash(cfg, flags);
-      await startRepl({ cfg, policy: cfg.policy, version: VERSION, splashDone: splashed });
+    const picked = await sessionFromFlags(flags);
+    if (!picked.error) {
+      const cfg = await applyCliFlags(await loadConfig(), flags);
+      if (picked.resume) {
+        if (await requireReady(cfg)) {
+          const splashed = await runBootSplash(cfg, flags, { resume: true });
+          await startRepl({ cfg, resume: picked.resume, policy: cfg.policy, version: VERSION, splashDone: splashed });
+        }
+      } else if (!loggedIn(cfg)) {
+        // instalasi baru: langsung masuk alur login, bukan error config
+        if (process.stdin.isTTY) await cmdLogin(flags);
+        else if (requireLogin(cfg)) await startRepl({ cfg, policy: cfg.policy, version: VERSION });
+      } else if (await requireReady(cfg)) {
+        const splashed = await runBootSplash(cfg, flags);
+        await startRepl({ cfg, policy: cfg.policy, version: VERSION, splashDone: splashed });
+      }
     }
   } else {
     console.error(`Perintah tidak dikenal: ${cmd}\n`);
