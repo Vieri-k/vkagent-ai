@@ -11,8 +11,9 @@ import { chatCompletion } from "../src/llm.mjs";
 import { TOOLS } from "../src/tools.mjs";
 import { cleanHistory, listSessions, loadSession, latestSession, newSessionId, removeSession, saveSession } from "../src/session.mjs";
 import { startRepl } from "../src/repl.mjs";
+import { checkUpdate, clearUpdateCache, downloadTgz, installTgz } from "../src/update.mjs";
 
-const VERSION = "1.1.2";
+const VERSION = "1.1.3";
 
 const HELP = `VK Agent CLI v${VERSION} — coding agent terminal (OpenAI-compatible)
 
@@ -29,6 +30,8 @@ Pemakaian:
   vkagent-cli config [show | set <field> <nilai>]
   vkagent-cli sessions [list | show <id> | rm <id>]
   vkagent-cli doctor [--ping]
+  vkagent-cli update [--auto] [--check] [--force]
+                                      cek versi terbaru + pasang sendiri (--auto = tanpa tanya)
   vkagent-cli schema                  JSON tool manifest + format event (untuk integrasi)
   vkagent-cli uninstall [--yes] [--keep-data] [--purge]
                                       copot agent di perangkat ini: cabut token, hapus config + sesi
@@ -272,6 +275,60 @@ async function cmdUninstall(flags) {
   console.log("Selesai. Cek sisa: ls -la " + HOME_DIR + " ; which vkagent-cli");
 }
 
+async function cmdUpdate(flags) {
+  const cfg = await loadConfig();
+  const siteUrl = String(flags.site || cfg.siteUrl || "").replace(/\/+$/, "");
+  const auto = Boolean(flags.auto);
+  if (!siteUrl) {
+    console.error("siteUrl kosong. Jalankan: vkagent-cli config set siteUrl https://vkagent-ai.vieni.my.id");
+    process.exitCode = 1;
+    return;
+  }
+  console.log(`vkagent-cli terpasang: v${VERSION}`);
+  const res = await checkUpdate({ siteUrl, currentVersion: VERSION, force: true, timeoutMs: 8000 });
+  if (!res.latest) {
+    console.error("Gagal cek versi terbaru: " + (res.error || "server tidak menjawab"));
+    process.exitCode = 1;
+    return;
+  }
+  console.log(`versi terbaru di server: v${res.latest.version}`);
+  if (!res.updateAvailable && !flags.force) {
+    console.log("Sudah versi terbaru.");
+    return;
+  }
+  if (flags.check) {
+    console.log(`Update tersedia: v${res.latest.version}. Jalankan: vkagent-cli update`);
+    return;
+  }
+  if (!auto) {
+    if (!process.stdin.isTTY) {
+      console.error("Di non-TTY pakai --auto: vkagent-cli update --auto");
+      process.exitCode = 2;
+      return;
+    }
+    const ok = await confirmLine(`Pasang v${res.latest.version} sekarang? [Y/n] `);
+    if (!ok) {
+      console.log("Dibatalkan.");
+      return;
+    }
+  }
+  console.log("Mengunduh " + res.latest.tgzUrl);
+  const dl = await downloadTgz(res.latest.tgzUrl);
+  if (res.latest.sha256 && dl.sha256 !== res.latest.sha256) {
+    console.error("GAGAL: sha256 paket tidak cocok (unduhan rusak/diubah).");
+    process.exitCode = 1;
+    return;
+  }
+  const inst = await installTgz(dl.path);
+  if (!inst.ok) {
+    console.error("Gagal memasang v" + res.latest.version + ": " + inst.message);
+    process.exitCode = 1;
+    return;
+  }
+  await clearUpdateCache();
+  console.log(`OK  v${res.latest.version} terpasang (${inst.method}). Cek: vkagent-cli version`);
+}
+
 async function cmdInit(flags) {
   const patch = {};
   if (flags["base-url"]) patch.baseUrl = String(flags["base-url"]);
@@ -316,7 +373,7 @@ async function cmdConfig(args) {
       return;
     }
     let parsed = value;
-    if (field === "allowBash") parsed = !(value === "false" || value === "0");
+    if (field === "allowBash" || field === "autoUpdate") parsed = !(value === "false" || value === "0");
     if (field === "temperature" || field === "maxSteps" || field === "timeoutMs") parsed = Number(value);
     if (field === "policy") parsed = value === "ask" ? "ask" : "auto";
     const next = await saveConfig({ [field]: parsed });
@@ -550,6 +607,28 @@ function cmdSchema() {
 const { flags, rest } = parseArgs(process.argv.slice(2));
 const cmd = flags.version ? "version" : rest.shift() || (process.stdin.isTTY ? "repl" : "exec");
 
+// Cek versi terbaru di latar belakang (cache harian, maks 1 request/hari) — tidak menahan perintah.
+const SKIP_UPDATE_CHECK = ["update", "version", "help", "schema", "uninstall"].includes(cmd)
+  || flags.help === true || flags.version === true || flags.quiet === true || flags.json === true
+  || process.env.VKAGENT_CLI_NO_UPDATE_CHECK === "1";
+let updateCheckPromise = null;
+if (!SKIP_UPDATE_CHECK) {
+  updateCheckPromise = (async () => {
+    const cfg = await loadConfig();
+    const r = await checkUpdate({ siteUrl: flags.site || cfg.siteUrl, currentVersion: VERSION });
+    if (!r.updateAvailable || !r.latest) return "";
+    if (cfg.autoUpdate) {
+      // autoUpdate aktif: pasang sendiri di proses terpisah supaya perintah ini tidak melambat.
+      const { spawn } = await import("node:child_process");
+      const self = new URL(import.meta.url).pathname;
+      const child = spawn(process.execPath, [self, "update", "--auto", "--quiet"], { detached: true, stdio: "ignore" });
+      child.unref();
+      return `vkagent-cli: memperbarui ke v${r.latest.version} di latar belakang...`;
+    }
+    return `vkagent-cli: versi baru v${r.latest.version} tersedia (terpasang v${VERSION}). Jalankan: vkagent-cli update`;
+  })().catch(() => "");
+}
+
 try {
   if (cmd === "help" || flags.help === true) console.log(HELP);
   else if (cmd === "version") console.log(VERSION);
@@ -563,6 +642,7 @@ try {
   else if (cmd === "exec") await cmdRun(rest, flags, { oneShot: false });
   else if (cmd === "continue") await cmdContinue(flags);
   else if (cmd === "sessions") await cmdSessions(rest);
+  else if (cmd === "update") await cmdUpdate(flags);
   else if (cmd === "schema") cmdSchema();
   else if (cmd === "uninstall") await cmdUninstall(flags);
   else if (cmd === "repl") {
@@ -582,4 +662,12 @@ try {
 } catch (err) {
   console.error("vkagent-cli error: " + err.message);
   process.exitCode = 1;
+}
+
+if (updateCheckPromise) {
+  const notice = await Promise.race([
+    updateCheckPromise,
+    new Promise((resolve) => setTimeout(() => resolve(""), 1500)),
+  ]);
+  if (notice) console.error(notice);
 }

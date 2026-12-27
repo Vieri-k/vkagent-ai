@@ -23,7 +23,7 @@ fi
 
 if [ -z "$TGZ" ] || [ ! -f "$TGZ" ]; then
   say "GAGAL: file paket .tgz tidak ditemukan."
-  say "Bawa dari server build: scp <server-build>:/.../vkagent-cli-1.1.2.tgz ."
+  say "Bawa dari server build: scp <server-build>:/.../vkagent-cli-1.1.3.tgz ."
   exit 1
 fi
 

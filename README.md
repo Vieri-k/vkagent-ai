@@ -1,4 +1,4 @@
-# VK Agent CLI (`vkagent-cli`) v1.1.2
+# VK Agent CLI (`vkagent-cli`) v1.1.3
 
 Coding agent terminal untuk **agen CLI** (OpenAI-compatible), pelengkap `vkagent` v2.0.0
 yang dipakai untuk server/gateway. Nol dependensi (Node >= 20), paket `.tgz` ±12 kB.
@@ -18,7 +18,7 @@ Bedanya dengan `vkagent`:
 
 ```bash
 cd workspace/developer/vkagent-cli
-npm install -g ./vkagent-cli-1.1.2.tgz     # atau: npm install -g .
+npm install -g ./vkagent-cli-1.1.3.tgz     # atau: npm install -g .
 
 vkagent-cli login                              # buka URL, login di browser, klik Setujui (site default: https://vkagent-ai.vieni.my.id)
 vkagent-cli config set baseUrl <url-gateway>/v1
@@ -28,10 +28,30 @@ vkagent-cli doctor --ping
 ```
 
 **Di server kosong:** folder `workspace/developer/vkagent-cli` tidak ada di sana. Bawa file
-`vkagent-cli-1.1.2.tgz` (scp dari server build) atau publish ke npm dulu, pastikan Node 20+,
-lalu `sudo npm install -g ./vkagent-cli-1.1.2.tgz`. Panduan lengkap langkah demi langkah (termasuk
+`vkagent-cli-1.1.3.tgz` (scp dari server build) atau publish ke npm dulu, pastikan Node 20+,
+lalu `sudo npm install -g ./vkagent-cli-1.1.3.tgz`. Panduan lengkap langkah demi langkah (termasuk
 login akun, isi endpoint model, troubleshooting): `workspace/06-reports/developer/2026-12-27-panduan-instalasi-vkagent-cli-server-kosong.md`
 atau jalankan `scripts/install-server-kosong.sh` di server tujuan.
+
+## Auto-update
+
+Sejak v1.1.3 update tidak lagi lewat unduh `.tgz` manual:
+
+```bash
+vkagent-cli update            # cek versi terbaru, unduh, pasang sendiri (tanya dulu)
+vkagent-cli update --auto     # pasang tanpa tanya (cocok untuk skrip)
+vkagent-cli update --check    # hanya lapor ada versi baru atau tidak
+vkagent-cli config set autoUpdate true   # tiap ada rilis baru, pasang otomatis di latar belakang
+```
+
+Cara kerjanya:
+- `GET {siteUrl}/api/cli/latest` -> `{ version, tgzUrl, sha256, size }` (situs vkagent-ai).
+- Paket diunduh dari `{siteUrl}/cli/vkagent-cli-<versi>.tgz`, dicek `sha256`-nya sebelum dipasang.
+- Pemasangan: `npm install -g` bila prefix npm bisa ditulis; kalau tidak, isi folder paket
+  ditimpa langsung (self-replace); kalau itu pun tidak bisa, `sudo npm install -g`.
+- Setiap perintah biasa ikut cek versi di latar belakang (cache 24 jam, maks 1 request/hari,
+  tidak menahan perintah) lalu muncul `vkagent-cli: versi baru vX tersedia ...`.
+  Matikan dengan env `VKAGENT_CLI_NO_UPDATE_CHECK=1` atau flag `--quiet`/`--json`.
 
 ## Login wajib (device flow, pola `gh auth login`)
 
@@ -76,6 +96,7 @@ Untuk produksi (domain `.id` / `.com`) timpa lewat flag atau env: `--site <url>`
 | `vkagent-cli init [--base-url --key --model --workdir --ask --no-bash]` | tulis `~/.vkagent-cli/config.json` (mode 600); kredensial manual, opsional |
 | `vkagent-cli config show` / `set <field> <nilai>` | lihat / ubah config (kredensial dimasking) |
 | `vkagent-cli doctor [--ping]` | cek Node, config, status login, kredensial, workdir, ping model |
+| `vkagent-cli update [--auto] [--check] [--force]` | cek versi terbaru di situs, unduh + pasang sendiri (`--auto` = tanpa tanya) |
 | `vkagent-cli schema` | JSON tool manifest + format event + exit code |
 | `vkagent-cli version` / `help` | info |
 
@@ -176,6 +197,7 @@ Sisa yang perlu dicek: `~/.vkagent-cli` dan baris `VKAGENT_CLI_*` di `~/.bashrc`
 npm test     # test/run.mjs (mock upstream: init, doctor, run, exec --json, sessions, schema,
              # policy ask, regresi keamanan) + test/login.mjs (device flow: login, whoami,
              # logout, blokir sebelum login, ditolak/kedaluwarsa)
+             # + test/update.mjs (cek versi, sha256, pasang v9.9.9 palsu, sudah terbaru)
 ```
 
 Status terakhir: **SEMUA UJI LULUS** — `test/run.mjs` 14 blok (16 panggilan upstream tiruan,
@@ -190,4 +212,4 @@ npm login
 npm publish --access public
 ```
 
-Tanpa publish pun bisa dipasang dari server ini: `npm install -g ./vkagent-cli-1.1.2.tgz`.
+Tanpa publish pun bisa dipasang dari server ini: `npm install -g ./vkagent-cli-1.1.3.tgz`.

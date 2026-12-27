@@ -25,6 +25,8 @@ export const DEFAULTS = {
   workdir: process.cwd(),
   allowBash: true,
   policy: "auto",
+  // true = versi baru langsung dipasang otomatis di latar belakang saat ketahuan.
+  autoUpdate: false,
 };
 
 export const ENV_MAP = {
@@ -66,6 +68,7 @@ export async function loadConfig() {
   cfg.timeoutMs = Math.max(10000, Number(cfg.timeoutMs) || 180000);
   cfg.allowBash = cfg.allowBash !== false;
   cfg.policy = cfg.policy === "ask" ? "ask" : "auto";
+  cfg.autoUpdate = cfg.autoUpdate === true;
   cfg.workdir = path.resolve(str(cfg.workdir) || process.cwd());
   cfg.models = (Array.isArray(cfg.models) ? cfg.models : [])
     .filter((m) => m && typeof m === "object")
@@ -112,6 +115,7 @@ export function publicConfig(cfg) {
     workdir: cfg.workdir,
     allowBash: cfg.allowBash,
     policy: cfg.policy,
+    autoUpdate: cfg.autoUpdate,
     configFile: CONFIG_FILE,
   };
 }

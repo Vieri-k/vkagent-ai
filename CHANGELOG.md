@@ -2,6 +2,18 @@
 
 Semua perubahan penting paket `vkagent-cli`.
 
+## [1.1.3] — 2026-12-27
+
+- **Auto-update**: `vkagent-cli update` (unduh + pasang sendiri), `update --auto`
+  (tanpa konfirmasi), `update --check` (lapor saja), `update --force` (pasang walau sama).
+- Situs vkagent-ai menyediakan `GET /api/cli/latest` (metadata versi + sha256) dan
+  `GET /cli/vkagent-cli-<versi>.tgz` (unduhan paket), jadi user tidak perlu cari file `.tgz`.
+- Setiap perintah biasa cek versi di latar belakang (cache harian 24 jam, non-blocking) dan
+  menampilkan `versi baru vX tersedia`; bisa dimatikan lewat `VKAGENT_CLI_NO_UPDATE_CHECK=1`.
+- Config baru `autoUpdate` (default `false`): kalau `true`, rilis baru langsung dipasang
+  otomatis di proses terpisah saat ketahuan.
+- Verifikasi sha256 paket sebelum dipasang; fallback pemasangan npm -> self-replace -> sudo npm.
+
 ## [1.1.2] — 2026-12-27
 
 - `vkagent-cli login` tanpa `--site` sekarang langsung jalan: `siteUrl` default
