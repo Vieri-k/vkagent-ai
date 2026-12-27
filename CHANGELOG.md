@@ -2,6 +2,19 @@
 
 Semua perubahan penting paket `vkagent-cli`.
 
+## [1.2.2] — 2026-12-27
+
+- **Layar hitam setelah terminal diklik diperbaiki dari akarnya**: TUI **tidak lagi memakai
+  alternate screen** (`\x1b[?1049h`). Semua frame digambar di layar utama sebagai blok yang
+  ditimpa di tempat (`\x1b[NA` + `\x1b[2K`), jadi klik, scroll, resize, atau SSH putus tidak
+  bisa lagi menampilkan buffer kosong. Transcript juga tetap terlihat setelah CLI ditutup.
+- Urutan **mouse & focus** dari klik terminal (`ESC[<…M/m`, `ESC[M`, `ESC[I`, `ESC[O`) dibuang;
+  sebelumnya terbaca sebagai `Esc` + teks yang masuk ke kotak input.
+- Resize terminal membersihkan gambar lama lalu menggambar ulang.
+- Flag `--alt-screen` / `VKAGENT_CLI_ALT_SCREEN=1` hanya kalau layar alternatif memang diinginkan.
+- Loading screen ikut digambar di layar utama dan dihapus bersih sebelum TUI masuk.
+- `doctor` baris `terminal` menyebut mode tampilan yang aktif.
+
 ## [1.2.1] — 2026-12-27
 
 - **Layar hitam diobati**: setiap jalur keluar kini menutup layar alternatif dan menampilkan

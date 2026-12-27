@@ -3,8 +3,9 @@
  * dilipat (Thought · ctrl+t to expand / ✓ Ran ... · N lines), garis pemisah, kotak input,
  * dan status bar model + sesi di baris paling bawah.
  */
-import { ANSI, C, colorEnabled, paint, truncate, visWidth, wrapPlain } from "./theme.mjs";
-import { enterScreen, leaveScreen, installTermGuard } from "./termguard.mjs";
+import { C, colorEnabled, paint, truncate, visWidth, wrapPlain } from "./theme.mjs";
+import { installTermGuard } from "./termguard.mjs";
+import { createScreen, screenMode } from "./screen.mjs";
 
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const PLACEHOLDER = 'Try "check disk & memory" or "start a new project" · /help for commands';
@@ -210,8 +211,26 @@ export function parseKeys(chunk) {
       i = end === -1 ? s.length : end + 6;
       continue;
     }
+    // Urutan mouse (SGR `<...M/m` dan X10 `ESC [ M`) serta focus in/out (`ESC [ I` / `ESC [ O`)
+    // datang setiap kali terminal diklik. Harus dibuang, bukan diketik ke kotak input.
+    if (rest.startsWith("\x1b[<") || rest.startsWith("\x1b[?")) {
+      const mouse = /^\x1b\[[<?][0-9;]*[A-Za-z]/.exec(rest);
+      keys.push({ name: "ignore" });
+      i += mouse ? mouse[0].length : 3;
+      continue;
+    }
+    if (rest.startsWith("\x1b[M")) {
+      keys.push({ name: "ignore" });
+      i += 6;
+      continue;
+    }
     const csi = /^\x1b\[([0-9;]*)([~A-Za-z])/.exec(rest);
     if (csi) {
+      if (csi[2] === "I" || csi[2] === "O") {
+        keys.push({ name: "ignore" });
+        i += csi[0].length;
+        continue;
+      }
       const [, code, final] = csi;
       const map = {
         A: "up",
@@ -304,14 +323,23 @@ export class Tui {
     this.timers = [];
     this.onKeyExtra = null;
     this._onData = (chunk) => this.handleData(chunk);
-    this._onResize = () => this.draw();
+    this._onResize = () => {
+      // Setelah resize posisi blok tidak bisa dihitung lagi: bersihkan lalu gambar ulang.
+      this.screen.reset();
+      this.draw();
+    };
     this.disposeGuard = null;
+    this.screen = createScreen(process.stdout, screenMode());
+  }
+
+  get altScreen() {
+    return this.screen.mode === "alt";
   }
 
   mount() {
     if (this.mounted) return;
     this.mounted = true;
-    enterScreen(process.stdout);
+    this.screen.start();
     this.disposeGuard = installTermGuard(process.stdout);
     if (process.stdin.isTTY) process.stdin.setRawMode(true);
     process.stdin.resume();
@@ -337,7 +365,7 @@ export class Tui {
     process.stdout.removeListener("resize", this._onResize);
     if (process.stdin.isTTY) process.stdin.setRawMode(false);
     process.stdin.pause();
-    leaveScreen(process.stdout);
+    this.screen.stop();
     if (this.disposeGuard) {
       this.disposeGuard();
       this.disposeGuard = null;
@@ -368,7 +396,7 @@ export class Tui {
       scroll: this.scroll,
       tick: this.tick,
     });
-    process.stdout.write("\x1b[H" + frame.map((l) => l + ANSI.clearLine).join("\r\n"));
+    this.screen.draw(frame);
   }
 
   // ----- entri -----
@@ -521,6 +549,11 @@ export class Tui {
         this.cursor = head.length;
         break;
       }
+      case "ignore":
+        // klik mouse / focus event: jangan sentuh isi kotak input, tapi gambar ulang
+        // supaya terminal yang mengosongkan layar saat diklik langsung pulih.
+        this.draw();
+        return;
       case "ctrl+t":
         this.toggleExpandLast();
         return;

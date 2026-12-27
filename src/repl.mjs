@@ -3,6 +3,7 @@ import { runAgent } from "./agent.mjs";
 import { cleanHistory, latestSession, newSessionId, saveSession } from "./session.mjs";
 import { Tui, labelForTool } from "./tui.mjs";
 import { plainLine } from "./theme.mjs";
+import { rawRestore } from "./screen.mjs";
 
 const HELP = `Perintah dalam REPL:
   /help              tampilkan bantuan ini
@@ -499,7 +500,7 @@ export async function startRepl({ cfg, resume = null, policy, version = "", spla
   } catch (err) {
     // TUI gagal (terminal tidak mendukung layar penuh dsb.): pulihkan terminal lalu
     // lanjut di mode baris-per-baris supaya CLI tetap bisa dipakai, bukan layar hitam.
-    process.stdout.write("\x1b[0m\x1b[?25h\x1b[?1049l");
+    rawRestore(process.stdout);
     console.error(`Tampilan layar penuh gagal (${err.message}) — lanjut mode baris-per-barisi.`);
     console.error("Untuk mematikan layar penuh permanen: jalankan dengan VKAGENT_CLI_PLAIN=1 atau flag --plain.");
     return startPlainRepl({ cfg, resume, policy: policy || cfg.policy });

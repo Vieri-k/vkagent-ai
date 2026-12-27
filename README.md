@@ -33,11 +33,17 @@ lalu `sudo npm install -g ./vkagent-cli-1.2.0.tgz`. Panduan lengkap langkah demi
 login akun, pengaturan model terpusat di web, troubleshooting): `workspace/06-reports/developer/2026-12-27-panduan-instalasi-vkagent-cli-server-kosong.md`
 atau jalankan `scripts/install-server-kosong.sh` di server tujuan.
 
-## Tampilan terminal (TUI) — v1.2.0
+## Tampilan terminal (TUI) — v1.2.0+ (layar utama sejak v1.2.2)
 
 Sejak v1.2.0 `vkagent-cli` (tanpa argumen, di TTY) membuka **loading screen** sebentar, lalu
 masuk **terminal layar penuh**: transcript yang bisa dilipat, garis pemisah, kotak input, dan
 status bar model + sesi di baris paling bawah.
+
+Sejak v1.2.2 TUI digambar di **layar utama** (tidak memakai alternate screen `?1049h`), jadi
+klik mouse, scroll, resize, atau sesi SSH yang putus tidak pernah mengosongkan layar —
+isi transcript tetap terlihat, termasuk setelah CLI ditutup. Urutan mouse/focus dari klik
+dibuang, bukan diketik ke kotak input. Butuh layar alternatif lagi? Jalankan dengan
+`--alt-screen` atau `VKAGENT_CLI_ALT_SCREEN=1`.
 
 ```
 ❯ cek disk & memory
@@ -73,8 +79,8 @@ Tombol di TUI:
 - Terminal non-TTY / pipa tetap memakai REPL baris-per-baris lama (`VKAGENT_CLI_PLAIN=1` atau
   `--plain` untuk paksa mode itu; `TERM=dumb` juga otomatis mode baris-per-baris).
 - Terminal selalu dipulihkan saat keluar lewat jalur mana pun (Ctrl+C, error, `SIGTERM`, `SIGHUP`).
-  Kalau layar hitam terlanjur terjadi, jalankan: `stty sane; printf '\033[0m\033[?25h\033[?1049l'; reset`
-  lalu cek `vkagent-cli doctor` (baris `terminal`).
+  Kalau layar hitam terlanjur terjadi: `vkagent-cli version` harus 1.2.2+, lalu cek
+  `vkagent-cli doctor` (baris `terminal`). Dari sesi versi lama: `stty sane; printf '\033[0m\033[?25h\033[?1049l'; reset`.
 
 ## Ganti model di dalam REPL
 

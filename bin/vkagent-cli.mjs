@@ -14,7 +14,7 @@ import { startRepl } from "../src/repl.mjs";
 import { runSplash, splashEnabled } from "../src/splash.mjs";
 import { checkUpdate, clearUpdateCache, downloadTgz, installTgz } from "../src/update.mjs";
 
-const VERSION = "1.2.1";
+const VERSION = "1.2.2";
 
 const HELP = `VK Agent CLI v${VERSION} — coding agent terminal (OpenAI-compatible)
 
@@ -41,7 +41,8 @@ Pemakaian:
 
 Flag umum: --workdir <dir> --model <nama> --max-steps <n> --ask --yes --json --quiet --verbose
             --no-splash (langsung buka terminal tanpa loading screen)
-            --plain (tanpa TUI layar penuh — sama dengan VKAGENT_CLI_PLAIN=1)
+            --plain (tanpa TUI — mode baris-per-baris, sama dengan VKAGENT_CLI_PLAIN=1)
+            --alt-screen (TUI di layar alternatif; bawaan: digambar di layar utama)
 Field config: ${FIELDS.join(", ")}
 Config file : ${CONFIG_FILE} (mode 600)
 Env         : VKAGENT_CLI_BASE_URL, VKAGENT_CLI_CRED, VKAGENT_CLI_MODEL, VKAGENT_CLI_WORKDIR,
@@ -491,7 +492,7 @@ async function cmdDoctor(flags) {
           process.env.VKAGENT_CLI_PLAIN === "1" || process.env.TERM === "dumb"
             ? "baris-per-baris (VKAGENT_CLI_PLAIN/TERM=dumb)"
             : process.stdin.isTTY && process.stdout.isTTY
-              ? "TUI layar penuh (--plain untuk mode lama)"
+              ? `TUI ${process.env.VKAGENT_CLI_ALT_SCREEN === "1" ? "layar alternatif (--alt-screen)" : "di layar utama, tanpa alternate screen (bawaan)"}`
               : "baris-per-baris (non-TTY)"
         }`,
     ],
@@ -705,6 +706,7 @@ function cmdSchema() {
 
 const { flags, rest } = parseArgs(process.argv.slice(2));
 if (flags.plain === true) process.env.VKAGENT_CLI_PLAIN = "1";
+if (flags["alt-screen"] === true) process.env.VKAGENT_CLI_ALT_SCREEN = "1";
 const cmd = flags.version ? "version" : rest.shift() || (process.stdin.isTTY ? "repl" : "exec");
 
 // Cek versi terbaru di latar belakang (cache harian, maks 1 request/hari) — tidak menahan perintah.

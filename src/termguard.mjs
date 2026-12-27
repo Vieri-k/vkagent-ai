@@ -5,6 +5,10 @@
  * pernah ditutup membuat terminal tampak hitam total tanpa prompt. Karena itu
  * setiap jalur keluar (error, Ctrl+C, SIGTERM, SIGHUP, proses dimatikan) wajib
  * memulihkan layar lewat `leaveScreen()`.
+ *
+ * Sejak 1.2.2 mode bawaan adalah `inline`: layar alternatif tidak dipakai sama
+ * sekali, jadi tidak ada buffer tersembunyi yang bisa "hilang" saat terminal
+ * diklik, di-scroll, atau tersambung ulang.
  */
 
 export const SEQUENCE = {
@@ -16,39 +20,59 @@ export const SEQUENCE = {
   reset: "\x1b[0m",
 };
 
+let mode = "inline";
 let active = false;
 
-/** Masuk layar alternatif (sekali saja). */
+/** Pilih mode layar: `alt` (layar alternatif) atau `inline` (layar utama, bawaan). */
+export function setScreenMode(next) {
+  mode = next === "alt" ? "alt" : "inline";
+}
+
+export function getScreenMode() {
+  return mode;
+}
+
+/** Masuk mode layar (sekali saja). Di mode inline hanya kursor yang disembunyikan. */
 export function enterScreen(out = process.stdout) {
   if (active) return;
   active = true;
-  out.write(`${SEQUENCE.enter}${SEQUENCE.hideCursor}${SEQUENCE.clear}`);
+  if (mode === "alt") out.write(`${SEQUENCE.enter}${SEQUENCE.hideCursor}${SEQUENCE.clear}`);
+  else out.write(SEQUENCE.hideCursor);
 }
 
-/** Kembali ke layar utama + tampilkan kursor. Aman dipanggil berulang. */
+/** Kembalikan terminal ke keadaan normal. Aman dipanggil berulang. */
 export function leaveScreen(out = process.stdout) {
   if (!active) {
     out.write(SEQUENCE.showCursor);
     return;
   }
   active = false;
-  out.write(`${SEQUENCE.reset}${SEQUENCE.showCursor}${SEQUENCE.leave}`);
+  if (mode === "alt") out.write(`${SEQUENCE.reset}${SEQUENCE.showCursor}${SEQUENCE.leave}`);
+  else out.write(`${SEQUENCE.reset}${SEQUENCE.showCursor}`);
 }
 
-/** Apakah layar alternatif sedang aktif. */
+/** Apakah layar sedang dikelola. */
 export function screenActive() {
   return active;
 }
 
+/** Apakah mode layar alternatif aktif. */
+export function alternateScreen() {
+  return mode === "alt";
+}
+
 /**
- * Pasang jaring pengaman: kalau proses berhenti lewat jalur mana pun, layar
- * alternatif ditutup dan kursor ditampilkan lagi. Mengembalikan fungsi pelepas.
+ * Pasang jaring pengaman: kalau proses berhenti lewat jalur mana pun, kursor
+ * ditampilkan lagi dan (di mode alt) layar alternatif ditutup.
  */
 export function installTermGuard(out = process.stdout) {
   const restore = () => {
-    if (!active) return;
     try {
-      leaveScreen(out);
+      if (alternateScreen()) {
+        out.write(`${SEQUENCE.reset}${SEQUENCE.showCursor}${SEQUENCE.leave}`);
+      } else {
+        out.write(`${SEQUENCE.reset}${SEQUENCE.showCursor}`);
+      }
     } catch {
       /* terminal sudah tidak bisa ditulis — tidak ada yang bisa dilakukan */
     }

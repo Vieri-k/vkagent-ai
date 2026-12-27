@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 import { renderEntries, renderFrame, renderStatusLines, parseKeys, labelForTool, completeSlash } from "../src/tui.mjs";
 import { buildSplashFrame } from "../src/splash.mjs";
 import { wrapPlain, visWidth, stripAnsi, truncate } from "../src/theme.mjs";
-import { enterScreen, leaveScreen, screenActive } from "../src/termguard.mjs";
+import { enterScreen, leaveScreen, screenActive, setScreenMode } from "../src/termguard.mjs";
+import { createScreen, screenMode } from "../src/screen.mjs";
 
 let passed = 0;
 function check(name, fn) {
@@ -129,9 +130,10 @@ check("tab completion slash", () => {
   assert.equal(completeSlash("/zz"), "");
 });
 
-check("termguard: masuk layar alternatif sekali, keluar menutup kursor + layar", () => {
+check("termguard (mode alt): masuk layar alternatif sekali, keluar menutup kursor + layar", () => {
   const written = [];
   const fakeOut = { write: (s) => written.push(s) };
+  setScreenMode("alt");
   enterScreen(fakeOut);
   enterScreen(fakeOut); // tidak boleh dua kali
   assert.equal(written.filter((s) => s.includes("\x1b[?1049h")).length, 1);
@@ -143,6 +145,64 @@ check("termguard: masuk layar alternatif sekali, keluar menutup kursor + layar",
   assert.equal(screenActive(), false);
   leaveScreen(fakeOut); // idempoten
   assert.equal(written.filter((s) => s.includes("\x1b[?1049l")).length, 1);
+  setScreenMode("inline");
+});
+
+check("termguard (mode inline): tidak pernah menulis alternate screen", () => {
+  const written = [];
+  const fakeOut = { write: (s) => written.push(s) };
+  setScreenMode("inline");
+  enterScreen(fakeOut);
+  leaveScreen(fakeOut);
+  const all = written.join("");
+  assert.ok(!all.includes("\x1b[?1049h"), "tidak boleh masuk alternate screen");
+  assert.ok(!all.includes("\x1b[?1049l"));
+  assert.ok(all.includes("\x1b[?25h"), "kursor tetap dikembalikan");
+});
+
+check("mode layar bawaan = inline (tanpa alternate screen)", () => {
+  assert.equal(screenMode({ flags: {}, env: {} }), "inline");
+  assert.equal(screenMode({ flags: { "alt-screen": true }, env: {} }), "alt");
+  assert.equal(screenMode({ flags: {}, env: { VKAGENT_CLI_ALT_SCREEN: "1" } }), "alt");
+});
+
+check("layar inline: gambar pertama tanpa escape alt, gambar ulang naik ke atas blok", () => {
+  const written = [];
+  const fakeOut = { write: (s) => written.push(s) };
+  const screen = createScreen(fakeOut, "inline");
+  screen.start();
+  screen.draw(["baris 1", "baris 2", "baris 3"]);
+  screen.draw(["baris 1b", "baris 2b", "baris 3b"]);
+  const all = written.join("");
+  assert.ok(!all.includes("\x1b[?1049h"), "layar utama tidak boleh pindah ke alternate screen");
+  // gambar ulang: naik (3-1)=2 baris lalu hapus tiap baris
+  assert.ok(all.includes("\x1b[2A"), "harus naik 2 baris sebelum menggambar ulang");
+  assert.equal((all.match(/\x1b\[2K/g) || []).length, 6, "tiap baris dibersihkan dulu (2 frame x 3 baris)");
+  assert.equal(screen.drawnLines, 3);
+});
+
+check("layar inline: clear menghapus blok dan mengembalikan kursor ke atas", () => {
+  const written = [];
+  const fakeOut = { write: (s) => written.push(s) };
+  const screen = createScreen(fakeOut, "inline");
+  screen.start();
+  screen.draw(["a", "b"]);
+  written.length = 0;
+  screen.clear();
+  const out = written.join("");
+  assert.ok(out.includes("\x1b[1A"), "naik 1 baris");
+  assert.equal((out.match(/\x1b\[2K/g) || []).length, 2);
+  assert.equal(screen.drawnLines, 0);
+});
+
+check("klik mouse & focus event tidak mengetik ke kotak input", () => {
+  const keys = parseKeys("\x1b[<0;12;5M\x1b[<0;12;5m\x1b[I\x1b[Oab");
+  assert.deepEqual(
+    keys.map((k) => k.name),
+    ["ignore", "ignore", "ignore", "ignore", "char", "char"]
+  );
+  assert.ok(!keys.some((k) => k.name === "char" && /[<;M]/.test(k.text)), "tidak ada sisa urutan mouse masuk buffer");
+  assert.equal(keys.filter((k) => k.name === "ignore").length, 4);
 });
 
 if (!process.exitCode) console.log(`\n${passed} test TUI lulus`);

@@ -2,8 +2,9 @@
  * Loading screen vkagent-cli — tampil sebentar saat CLI dibuka (TTY), lalu masuk TUI.
  * Semua gambar ditulis ke alternate screen supaya tidak mengotori scrollback.
  */
-import { C, paint, visWidth, padRight, ANSI } from "./theme.mjs";
-import { enterScreen, leaveScreen, installTermGuard } from "./termguard.mjs";
+import { C, paint, visWidth, padRight } from "./theme.mjs";
+import { installTermGuard } from "./termguard.mjs";
+import { createScreen, screenMode } from "./screen.mjs";
 
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const LOGO = [
@@ -126,12 +127,13 @@ export async function runSplash({ steps = [], version = "", subtitle = "", foote
   const total = Number(process.env.VKAGENT_CLI_SPLASH_MS) || minMs;
   const state = steps.map((s) => ({ ...s, done: false }));
 
+  const screen = createScreen(out, screenMode());
   const draw = (tick) => {
     const frame = buildSplashFrame({ cols, rows, tick, steps: state, version, subtitle, footer });
-    out.write("\x1b[H" + frame.map((l) => l + ANSI.clearLine).join("\r\n") + ANSI.clearBelow);
+    screen.draw(frame);
   };
 
-  enterScreen(out); // masuk alternate screen + sembunyikan kursor
+  screen.start(); // mode inline: layar utama + kursor disembunyikan (tanpa alternate screen)
   const disposeGuard = installTermGuard(out);
   try {
     draw(0);
@@ -156,9 +158,10 @@ export async function runSplash({ steps = [], version = "", subtitle = "", foote
       await new Promise((r) => setTimeout(r, 55));
     }
   } finally {
-    // Kembali ke layar utama: TUI yang masuk layar alternatif sendiri sesudah ini,
-    // jadi tidak ada dua kali masuk layar alternatif (penyebab layar kosong di sebagian terminal).
-    leaveScreen(out);
+    // Loading screen dihapus dari layar utama; TUI lalu menggambar di posisi yang sama.
+    // Tidak ada alternate screen sama sekali, jadi tidak ada buffer yang bisa hilang.
+    screen.clear();
+    screen.stop();
     disposeGuard();
   }
 }
