@@ -5,7 +5,7 @@ import { cleanHistory, latestSession, newSessionId, saveSession } from "./sessio
 const HELP = `Perintah dalam REPL:
   /help              tampilkan bantuan ini
   /cwd [path]        lihat / ganti direktori kerja sesi
-  /model [nama]      lihat / ganti model
+  /model [nama|no]   lihat / ganti model (nama atau nomor urut daftar)
   /model refresh     ambil ulang daftar model dari web VK Agent
   /clear             reset riwayat percakapan (sesi baru)
   /session           info sesi yang sedang berjalan
@@ -94,18 +94,30 @@ export async function startRepl({ cfg, resume = null, policy }) {
       if (!next) {
         if (list.length > 1) {
           console.log("model aktif:");
-          for (const m of list) console.log(`  ${m.model === cfg.model ? "*" : " "} ${m.name || m.model}${m.model !== cfg.model ? ` (${m.model})` : ""}`);
+          list.forEach((m, i) => {
+            const label = m.name && m.name !== m.model ? `${m.name} (${m.model})` : m.model;
+            console.log(`  ${m.model === cfg.model ? "*" : " "} ${i + 1}. ${label}`);
+          });
         }
         console.log("model: " + cfg.model);
         return;
       }
-      const hit = list.find((m) => m.model === next || m.name === next);
+      const byIndex = /^\d+$/.test(next) ? list[Number(next) - 1] : null;
+      const hit = byIndex || list.find((m) => m.model === next || m.name === next);
       if (hit) {
         cfg.model = hit.model;
         if (hit.baseUrl) cfg.baseUrl = hit.baseUrl;
         if (hit.cred) cfg.cred = hit.cred;
       } else cfg.model = next;
-      console.log("model: " + cfg.model);
+      // Pilihan model disimpan ke config.json supaya tidak kembali ke default web saat CLI dibuka lagi.
+      try {
+        const { saveConfig } = await import("./config.mjs");
+        await saveConfig({ model: cfg.model, baseUrl: cfg.baseUrl, cred: cfg.cred });
+      } catch (err) {
+        console.log("model: " + cfg.model + " (gagal simpan ke config: " + err.message + ")");
+        return;
+      }
+      console.log("model: " + cfg.model + " (tersimpan)");
       return;
     }
     if (text.startsWith("/")) {

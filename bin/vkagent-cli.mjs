@@ -13,7 +13,7 @@ import { cleanHistory, listSessions, loadSession, latestSession, newSessionId, r
 import { startRepl } from "../src/repl.mjs";
 import { checkUpdate, clearUpdateCache, downloadTgz, installTgz } from "../src/update.mjs";
 
-const VERSION = "1.1.4";
+const VERSION = "1.1.5";
 
 const HELP = `VK Agent CLI v${VERSION} — coding agent terminal (OpenAI-compatible)
 

@@ -1,4 +1,4 @@
-# VK Agent CLI (`vkagent-cli`) v1.1.4
+# VK Agent CLI (`vkagent-cli`) v1.1.5
 
 Coding agent terminal untuk **agen CLI** (OpenAI-compatible), pelengkap `vkagent` v2.0.0
 yang dipakai untuk server/gateway. Nol dependensi (Node >= 20), paket `.tgz` ±12 kB.
@@ -18,7 +18,7 @@ Bedanya dengan `vkagent`:
 
 ```bash
 cd workspace/developer/vkagent-cli
-npm install -g ./vkagent-cli-1.1.4.tgz     # atau: npm install -g .
+npm install -g ./vkagent-cli-1.1.5.tgz     # atau: npm install -g .
 
 vkagent-cli login                              # buka URL, login, klik Setujui
 #   -> baseUrl + daftar model otomatis diambil dari web VK Agent (Configuration > Model)
@@ -28,10 +28,29 @@ vkagent-cli doctor --ping
 ```
 
 **Di server kosong:** folder `workspace/developer/vkagent-cli` tidak ada di sana. Bawa file
-`vkagent-cli-1.1.4.tgz` (scp dari server build) atau publish ke npm dulu, pastikan Node 20+,
-lalu `sudo npm install -g ./vkagent-cli-1.1.4.tgz`. Panduan lengkap langkah demi langkah (termasuk
+`vkagent-cli-1.1.5.tgz` (scp dari server build) atau publish ke npm dulu, pastikan Node 20+,
+lalu `sudo npm install -g ./vkagent-cli-1.1.5.tgz`. Panduan lengkap langkah demi langkah (termasuk
 login akun, pengaturan model terpusat di web, troubleshooting): `workspace/06-reports/developer/2026-12-27-panduan-instalasi-vkagent-cli-server-kosong.md`
 atau jalankan `scripts/install-server-kosong.sh` di server tujuan.
+
+## Ganti model di dalam REPL
+
+Semua model yang dicentang aktif di web VK Agent (Configuration > Model) muncul di `/model`:
+
+```
+vkagent-cli> /model
+model aktif:
+  * 1. de/deepseek-v4-flash-vision-exp
+    2. op/gpt-6-luna
+model: de/deepseek-v4-flash-vision-exp
+
+vkagent-cli> /model op/gpt-6-luna     # atau: /model 2
+model: op/gpt-6-luna (tersimpan)
+```
+
+Pilihan model langsung dipakai untuk balasan berikutnya dan disimpan ke `config.json`, jadi
+sesi berikutnya tetap memakai model itu sampai diganti lagi atau `/model refresh` menarik ulang
+default dari web.
 
 ## Auto-update
 
@@ -212,4 +231,4 @@ npm login
 npm publish --access public
 ```
 
-Tanpa publish pun bisa dipasang dari server ini: `npm install -g ./vkagent-cli-1.1.4.tgz`.
+Tanpa publish pun bisa dipasang dari server ini: `npm install -g ./vkagent-cli-1.1.5.tgz`.

@@ -2,6 +2,15 @@
 
 Semua perubahan penting paket `vkagent-cli`.
 
+## [1.1.5] — 2026-12-27
+
+- `/model <nama>` di REPL kini **menyimpan pilihan ke `config.json`** (`model` + `baseUrl` + `cred`
+  model itu), jadi setelah CLI ditutup pun model pilihan tetap terpakai, tidak kembali ke default web.
+- `/model <nomor>` memilih model berdasarkan nomor urut daftar (`/model 2`), jadi tidak perlu
+  mengetik id panjang dengan garis miring.
+- Daftar `/model` bernomor dan tidak lagi menulis `nama (id)` ganda saat nama = id.
+- `/model refresh` tetap menarik ulang daftar + model default dari web.
+
 ## [1.1.4] — 2026-12-27
 
 - **Pengaturan model dipusatkan di web VK Agent v2.0** (menu Configuration > Model).
