@@ -4,6 +4,7 @@
  * dan status bar model + sesi di baris paling bawah.
  */
 import { ANSI, C, colorEnabled, paint, truncate, visWidth, wrapPlain } from "./theme.mjs";
+import { enterScreen, leaveScreen, installTermGuard } from "./termguard.mjs";
 
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const PLACEHOLDER = 'Try "check disk & memory" or "start a new project" · /help for commands';
@@ -304,12 +305,14 @@ export class Tui {
     this.onKeyExtra = null;
     this._onData = (chunk) => this.handleData(chunk);
     this._onResize = () => this.draw();
+    this.disposeGuard = null;
   }
 
   mount() {
-    const out = process.stdout;
+    if (this.mounted) return;
     this.mounted = true;
-    out.write("\x1b[?1049h\x1b[?25l\x1b[2J\x1b[H");
+    enterScreen(process.stdout);
+    this.disposeGuard = installTermGuard(process.stdout);
     if (process.stdin.isTTY) process.stdin.setRawMode(true);
     process.stdin.resume();
     this._dataListener = this._onData;
@@ -334,7 +337,11 @@ export class Tui {
     process.stdout.removeListener("resize", this._onResize);
     if (process.stdin.isTTY) process.stdin.setRawMode(false);
     process.stdin.pause();
-    process.stdout.write("\x1b[?25h\x1b[?1049l");
+    leaveScreen(process.stdout);
+    if (this.disposeGuard) {
+      this.disposeGuard();
+      this.disposeGuard = null;
+    }
     this.closed = true;
   }
 
@@ -448,7 +455,12 @@ export class Tui {
   }
 
   handleData(chunk) {
-    for (const key of parseKeys(chunk)) this.handleKey(key);
+    try {
+      for (const key of parseKeys(chunk)) this.handleKey(key);
+    } catch (err) {
+      // Satu ketikan bermasalah tidak boleh mematikan sesi dan meninggalkan layar hitam.
+      this.add({ kind: "error", text: `input tidak diproses: ${err.message}` });
+    }
   }
 
   handleKey(key) {

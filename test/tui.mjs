@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { renderEntries, renderFrame, renderStatusLines, parseKeys, labelForTool, completeSlash } from "../src/tui.mjs";
 import { buildSplashFrame } from "../src/splash.mjs";
 import { wrapPlain, visWidth, stripAnsi, truncate } from "../src/theme.mjs";
+import { enterScreen, leaveScreen, screenActive } from "../src/termguard.mjs";
 
 let passed = 0;
 function check(name, fn) {
@@ -126,6 +127,22 @@ check("tab completion slash", () => {
   assert.equal(completeSlash("/he"), "/help");
   assert.equal(completeSlash("/m"), "/model ");
   assert.equal(completeSlash("/zz"), "");
+});
+
+check("termguard: masuk layar alternatif sekali, keluar menutup kursor + layar", () => {
+  const written = [];
+  const fakeOut = { write: (s) => written.push(s) };
+  enterScreen(fakeOut);
+  enterScreen(fakeOut); // tidak boleh dua kali
+  assert.equal(written.filter((s) => s.includes("\x1b[?1049h")).length, 1);
+  assert.equal(screenActive(), true);
+  leaveScreen(fakeOut);
+  const leave = written.filter((s) => s.includes("\x1b[?1049l"));
+  assert.equal(leave.length, 1);
+  assert.ok(leave[0].includes("\x1b[?25h"), "kursor harus ditampilkan lagi");
+  assert.equal(screenActive(), false);
+  leaveScreen(fakeOut); // idempoten
+  assert.equal(written.filter((s) => s.includes("\x1b[?1049l")).length, 1);
 });
 
 if (!process.exitCode) console.log(`\n${passed} test TUI lulus`);

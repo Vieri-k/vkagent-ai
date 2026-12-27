@@ -491,7 +491,17 @@ async function startPlainRepl({ cfg, resume, policy }) {
  * Di non-TTY: REPL baris-per-baris biasa (untuk pipa / agen lain).
  */
 export async function startRepl({ cfg, resume = null, policy, version = "", splashDone = false, tui = true } = {}) {
-  const useTui = tui && process.stdout.isTTY && process.stdin.isTTY && process.env.VKAGENT_CLI_PLAIN !== "1";
-  if (useTui) return startTuiRepl({ cfg, resume, policy: policy || cfg.policy, version, splashDone });
-  return startPlainRepl({ cfg, resume, policy: policy || cfg.policy });
+  const plainTerm = process.env.TERM === "dumb";
+  const useTui = tui && process.stdout.isTTY && process.stdin.isTTY && process.env.VKAGENT_CLI_PLAIN !== "1" && !plainTerm;
+  if (!useTui) return startPlainRepl({ cfg, resume, policy: policy || cfg.policy });
+  try {
+    return await startTuiRepl({ cfg, resume, policy: policy || cfg.policy, version, splashDone });
+  } catch (err) {
+    // TUI gagal (terminal tidak mendukung layar penuh dsb.): pulihkan terminal lalu
+    // lanjut di mode baris-per-baris supaya CLI tetap bisa dipakai, bukan layar hitam.
+    process.stdout.write("\x1b[0m\x1b[?25h\x1b[?1049l");
+    console.error(`Tampilan layar penuh gagal (${err.message}) — lanjut mode baris-per-barisi.`);
+    console.error("Untuk mematikan layar penuh permanen: jalankan dengan VKAGENT_CLI_PLAIN=1 atau flag --plain.");
+    return startPlainRepl({ cfg, resume, policy: policy || cfg.policy });
+  }
 }

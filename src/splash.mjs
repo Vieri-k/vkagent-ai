@@ -3,6 +3,7 @@
  * Semua gambar ditulis ke alternate screen supaya tidak mengotori scrollback.
  */
 import { C, paint, visWidth, padRight, ANSI } from "./theme.mjs";
+import { enterScreen, leaveScreen, installTermGuard } from "./termguard.mjs";
 
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const LOGO = [
@@ -38,6 +39,8 @@ function gradient(line, rowIndex, rows) {
 export function splashEnabled({ flags = {}, tty = process.stdout.isTTY } = {}) {
   if (!tty) return false;
   if (process.env.VKAGENT_CLI_NO_SPLASH === "1") return false;
+  if (process.env.VKAGENT_CLI_PLAIN === "1") return false;
+  if (process.env.TERM === "dumb") return false;
   if (flags["no-splash"] === true || flags.quiet === true || flags.json === true) return false;
   const ms = Number(process.env.VKAGENT_CLI_SPLASH_MS);
   if (Number.isFinite(ms) && ms <= 0) return false;
@@ -128,34 +131,34 @@ export async function runSplash({ steps = [], version = "", subtitle = "", foote
     out.write("\x1b[H" + frame.map((l) => l + ANSI.clearLine).join("\r\n") + ANSI.clearBelow);
   };
 
-  out.write("\x1b[?1049h\x1b[?25l"); // masuk alternate screen + sembunyikan kursor
-  const onSigint = () => {
-    out.write("\x1b[?25h\x1b[?1049l");
-    process.exit(130);
-  };
-  process.once("SIGINT", onSigint);
-  draw(0);
+  enterScreen(out); // masuk alternate screen + sembunyikan kursor
+  const disposeGuard = installTermGuard(out);
+  try {
+    draw(0);
 
-  const perStep = Math.max(60, Math.floor(total / Math.max(1, state.length + 1)));
-  let tick = 0;
-  for (let i = 0; i < state.length; i += 1) {
-    const until = Date.now() + perStep;
+    const perStep = Math.max(60, Math.floor(total / Math.max(1, state.length + 1)));
+    let tick = 0;
+    for (let i = 0; i < state.length; i += 1) {
+      const until = Date.now() + perStep;
+      while (Date.now() < until) {
+        tick += 1;
+        draw(tick);
+        await new Promise((r) => setTimeout(r, 55));
+      }
+      state[i].done = true;
+      draw(tick);
+    }
+    const rest = Math.max(90, Math.floor(perStep / 2));
+    const until = Date.now() + rest;
     while (Date.now() < until) {
       tick += 1;
       draw(tick);
       await new Promise((r) => setTimeout(r, 55));
     }
-    state[i].done = true;
-    draw(tick);
+  } finally {
+    // Kembali ke layar utama: TUI yang masuk layar alternatif sendiri sesudah ini,
+    // jadi tidak ada dua kali masuk layar alternatif (penyebab layar kosong di sebagian terminal).
+    leaveScreen(out);
+    disposeGuard();
   }
-  const rest = Math.max(90, Math.floor(perStep / 2));
-  const until = Date.now() + rest;
-  while (Date.now() < until) {
-    tick += 1;
-    draw(tick);
-    await new Promise((r) => setTimeout(r, 55));
-  }
-  process.removeListener("SIGINT", onSigint);
-  out.write("\x1b[2J\x1b[H");
-  out.write("\x1b[?25h");
 }

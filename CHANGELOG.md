@@ -2,6 +2,19 @@
 
 Semua perubahan penting paket `vkagent-cli`.
 
+## [1.2.1] — 2026-12-27
+
+- **Layar hitam diobati**: setiap jalur keluar kini menutup layar alternatif dan menampilkan
+  kursor lagi (`exit`, `SIGINT`, `SIGTERM`, `SIGHUP`, error tak tertangani) — terminal tidak
+  pernah tertinggal hitam tanpa prompt lagi.
+- Loading screen **keluar dari layar alternatif** sebelum TUI masuk (sebelumnya masuk dua kali,
+  yang di sebagian terminal membuat layar kosong).
+- Kalau TUI gagal total, CLI **otomatis jatuh ke mode baris-per-baris** dan memberi tahu
+  penyebabnya, bukan mati di layar hitam.
+- Flag baru `--plain`; `TERM=dumb` dan `VKAGENT_CLI_PLAIN=1` kini juga mematikan loading screen.
+- `vkagent-cli doctor` menampilkan baris **terminal**: TTY stdin/stdout, `TERM`, ukuran layar,
+  dan mode tampilan yang dipakai.
+
 ## [1.2.0] — 2026-12-27
 
 - **Tampilan CLI dirombak total**: `vkagent-cli` di TTY kini membuka **loading screen**

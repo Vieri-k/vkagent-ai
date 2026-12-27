@@ -70,7 +70,11 @@ Tombol di TUI:
   berturut-turut digabung jadi `×2`.
 - Loading screen bisa dilewati: `vkagent-cli --no-splash`, `VKAGENT_CLI_NO_SPLASH=1`, atau
   `VKAGENT_CLI_SPLASH_MS=0` (atur durasi dalam ms lewat `VKAGENT_CLI_SPLASH_MS`).
-- Terminal non-TTY / pipa tetap memakai REPL baris-per-baris lama (`VKAGENT_CLI_PLAIN=1` untuk paksa mode itu).
+- Terminal non-TTY / pipa tetap memakai REPL baris-per-baris lama (`VKAGENT_CLI_PLAIN=1` atau
+  `--plain` untuk paksa mode itu; `TERM=dumb` juga otomatis mode baris-per-baris).
+- Terminal selalu dipulihkan saat keluar lewat jalur mana pun (Ctrl+C, error, `SIGTERM`, `SIGHUP`).
+  Kalau layar hitam terlanjur terjadi, jalankan: `stty sane; printf '\033[0m\033[?25h\033[?1049l'; reset`
+  lalu cek `vkagent-cli doctor` (baris `terminal`).
 
 ## Ganti model di dalam REPL
 
