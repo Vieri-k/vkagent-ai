@@ -11,9 +11,10 @@ import { chatCompletion } from "../src/llm.mjs";
 import { TOOLS } from "../src/tools.mjs";
 import { cleanHistory, listSessions, loadSession, latestSession, newSessionId, removeSession, saveSession } from "../src/session.mjs";
 import { startRepl } from "../src/repl.mjs";
+import { runSplash, splashEnabled } from "../src/splash.mjs";
 import { checkUpdate, clearUpdateCache, downloadTgz, installTgz } from "../src/update.mjs";
 
-const VERSION = "1.1.5";
+const VERSION = "1.2.0";
 
 const HELP = `VK Agent CLI v${VERSION} — coding agent terminal (OpenAI-compatible)
 
@@ -39,6 +40,7 @@ Pemakaian:
   vkagent-cli version | help
 
 Flag umum: --workdir <dir> --model <nama> --max-steps <n> --ask --yes --json --quiet --verbose
+            --no-splash (langsung buka terminal tanpa loading screen)
 Field config: ${FIELDS.join(", ")}
 Config file : ${CONFIG_FILE} (mode 600)
 Env         : VKAGENT_CLI_BASE_URL, VKAGENT_CLI_CRED, VKAGENT_CLI_MODEL, VKAGENT_CLI_WORKDIR,
@@ -115,6 +117,23 @@ async function syncModelConfig(cfg) {
     timeoutMs: fresh.timeoutMs,
   });
   return { ok: true, count: fresh.models.length, model: fresh.model };
+}
+
+/** Loading screen sebelum terminal interaktif dibuka (hanya di TTY). */
+async function runBootSplash(cfg, flags, { resume = false } = {}) {
+  if (!splashEnabled({ flags })) return false;
+  const os = await import("node:os");
+  const home = os.homedir();
+  const short = (p) => String(p || "").replace(home, "~").replace(/^(.{34}).*/, "$1…");
+  const steps = [
+    { label: "memuat konfigurasi", detail: short(cfg.siteUrl || "lokal") },
+    { label: "akun", detail: cfg.account ? `@${cfg.account}` : "belum login" },
+    { label: "model aktif", detail: short(cfg.model || "-") },
+    { label: "direktori kerja", detail: short(cfg.workdir) },
+    { label: "menyiapkan terminal", detail: resume ? "lanjut sesi terakhir" : "sesi baru" },
+  ];
+  await runSplash({ steps, version: `v${VERSION}`, subtitle: "terminal siap — selamat bekerja" });
+  return true;
 }
 
 async function requireReady(cfg) {
@@ -212,7 +231,9 @@ async function cmdLogin(flags) {
   if (!ready(cfg)) {
     console.log("Belum lengkap: atur model vkagent-cli di web VK Agent (Configuration > Model), lalu jalankan: vkagent-cli config sync");
   } else if (process.stdin.isTTY && !flags["no-repl"]) {
-    await startRepl({ cfg: applyCliFlags(cfg, flags), policy: cfg.policy });
+    const c = applyCliFlags(cfg, flags);
+    const splashed = await runBootSplash(c, flags);
+    await startRepl({ cfg: c, policy: c.policy, version: VERSION, splashDone: splashed });
   }
 }
 
@@ -616,7 +637,8 @@ async function cmdContinue(flags) {
     process.exitCode = 1;
     return;
   }
-  await startRepl({ cfg, resume, policy: cfg.policy });
+  const splashed = await runBootSplash(cfg, flags, { resume: true });
+  await startRepl({ cfg, resume, policy: cfg.policy, version: VERSION, splashDone: splashed });
 }
 
 async function cmdSessions(args) {
@@ -713,9 +735,10 @@ try {
     if (!loggedIn(cfg)) {
       // instalasi baru: langsung masuk alur login, bukan error config
       if (process.stdin.isTTY) await cmdLogin(flags);
-      else if (requireLogin(cfg)) await startRepl({ cfg, policy: cfg.policy });
+      else if (requireLogin(cfg)) await startRepl({ cfg, policy: cfg.policy, version: VERSION });
     } else if (await requireReady(cfg)) {
-      await startRepl({ cfg, policy: cfg.policy });
+      const splashed = await runBootSplash(cfg, flags);
+      await startRepl({ cfg, policy: cfg.policy, version: VERSION, splashDone: splashed });
     }
   } else {
     console.error(`Perintah tidak dikenal: ${cmd}\n`);

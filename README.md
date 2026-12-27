@@ -1,4 +1,4 @@
-# VK Agent CLI (`vkagent-cli`) v1.1.5
+# VK Agent CLI (`vkagent-cli`) v1.2.0
 
 Coding agent terminal untuk **agen CLI** (OpenAI-compatible), pelengkap `vkagent` v2.0.0
 yang dipakai untuk server/gateway. Nol dependensi (Node >= 20), paket `.tgz` ±12 kB.
@@ -18,7 +18,7 @@ Bedanya dengan `vkagent`:
 
 ```bash
 cd workspace/developer/vkagent-cli
-npm install -g ./vkagent-cli-1.1.5.tgz     # atau: npm install -g .
+npm install -g ./vkagent-cli-1.2.0.tgz     # atau: npm install -g .
 
 vkagent-cli login                              # buka URL, login, klik Setujui
 #   -> baseUrl + daftar model otomatis diambil dari web VK Agent (Configuration > Model)
@@ -28,10 +28,49 @@ vkagent-cli doctor --ping
 ```
 
 **Di server kosong:** folder `workspace/developer/vkagent-cli` tidak ada di sana. Bawa file
-`vkagent-cli-1.1.5.tgz` (scp dari server build) atau publish ke npm dulu, pastikan Node 20+,
-lalu `sudo npm install -g ./vkagent-cli-1.1.5.tgz`. Panduan lengkap langkah demi langkah (termasuk
+`vkagent-cli-1.2.0.tgz` (scp dari server build) atau publish ke npm dulu, pastikan Node 20+,
+lalu `sudo npm install -g ./vkagent-cli-1.2.0.tgz`. Panduan lengkap langkah demi langkah (termasuk
 login akun, pengaturan model terpusat di web, troubleshooting): `workspace/06-reports/developer/2026-12-27-panduan-instalasi-vkagent-cli-server-kosong.md`
 atau jalankan `scripts/install-server-kosong.sh` di server tujuan.
+
+## Tampilan terminal (TUI) — v1.2.0
+
+Sejak v1.2.0 `vkagent-cli` (tanpa argumen, di TTY) membuka **loading screen** sebentar, lalu
+masuk **terminal layar penuh**: transcript yang bisa dilipat, garis pemisah, kotak input, dan
+status bar model + sesi di baris paling bawah.
+
+```
+❯ cek disk & memory
+
+Thought · ctrl+t to expand
+
+✓ Ran ls -la /srv/proyek · 42 lines
+
+Selesai. Isi direktori sudah dicek.
+────────────────────────────────────────────────────────────────────
+│ ▌ Try "check disk & memory" or "start a new project" · /help for commands
+│ ◉ DeepSeek V4.1 Flash · free · thinking: medium ~
+│ sesi 20261227-193444-ab12 · izin auto · /srv/proyek · v1.2.0 · ● shield
+```
+
+Tombol di TUI:
+
+| Tombol | Fungsi |
+| :--- | :--- |
+| `Enter` | kirim prompt / perintah slash |
+| `Ctrl+T` | buka/lipat blok `Thought` & hasil tool (dari yang terbaru ke atas) |
+| `PgUp` / `PgDn` | gulir transcript · `Esc` kembali ke bawah |
+| `↑` / `↓` | riwayat prompt |
+| `Tab` | lengkapi perintah slash |
+| `Ctrl+C` | batalkan proses yang jalan, atau keluar saat senggang |
+| `Ctrl+D` | keluar |
+
+- Blok `Thought` muncul kalau model mengirim `reasoning_content` (mis. DeepSeek R1/V4 Flash).
+- Baris tool: `✓ Ran <perintah> · 1.2s · 42 lines`; gagal → `✗` merah. Enter tool yang sama dua kali
+  berturut-turut digabung jadi `×2`.
+- Loading screen bisa dilewati: `vkagent-cli --no-splash`, `VKAGENT_CLI_NO_SPLASH=1`, atau
+  `VKAGENT_CLI_SPLASH_MS=0` (atur durasi dalam ms lewat `VKAGENT_CLI_SPLASH_MS`).
+- Terminal non-TTY / pipa tetap memakai REPL baris-per-baris lama (`VKAGENT_CLI_PLAIN=1` untuk paksa mode itu).
 
 ## Ganti model di dalam REPL
 
@@ -231,4 +270,4 @@ npm login
 npm publish --access public
 ```
 
-Tanpa publish pun bisa dipasang dari server ini: `npm install -g ./vkagent-cli-1.1.5.tgz`.
+Tanpa publish pun bisa dipasang dari server ini: `npm install -g ./vkagent-cli-1.2.0.tgz`.

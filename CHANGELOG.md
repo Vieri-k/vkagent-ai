@@ -2,6 +2,27 @@
 
 Semua perubahan penting paket `vkagent-cli`.
 
+## [1.2.0] — 2026-12-27
+
+- **Tampilan CLI dirombak total**: `vkagent-cli` di TTY kini membuka **loading screen**
+  (logo + bar progres + langkah nyata: konfigurasi, akun, model, direktori kerja) lalu masuk
+  **TUI layar penuh** — transcript, garis pemisah, kotak input, dan status bar.
+- Transcript meniru tampilan terminal modern: blok `Thought · ctrl+t to expand` (dari
+  `reasoning_content` model), baris tool `✓ Ran <perintah> · 1.2s · 42 lines`, galat merah
+  `Error: ... ×N` (tool yang sama gagal berulang dihitung otomatis).
+- Kotak input dengan placeholder `Try "check disk & memory" or "start a new project" · /help
+  for commands`, kursor blok, riwayat `↑`/`↓`, `Tab` melengkapi perintah slash, paste bracket.
+- Tombol: `Ctrl+T` buka/lipat blok Thought & hasil tool, `PgUp`/`PgDn` gulir, `Esc` balik ke
+  bawah atau batalkan proses, `Ctrl+C` batalkan/keluar, `Ctrl+D` keluar.
+- Status bar: `◉ <model> · free · thinking: medium ~` + baris sesi (`sesi`, `izin`, `workdir`,
+  versi, `● shield`).
+- Mode `policy: ask` kini bertanya di dalam TUI (bukan readline), jadi tidak merusak tampilan.
+- `--no-splash`, `VKAGENT_CLI_NO_SPLASH=1`, `VKAGENT_CLI_SPLASH_MS=<ms>` (0 = mati),
+  `VKAGENT_CLI_PLAIN=1` untuk mode baris-per-baris lama. Non-TTY tetap mode plain.
+- Sesi yang dilanjutkan (`continue` / `resume`) dirender ulang ke transcript TUI.
+- Test baru `test/tui.mjs` (14 kasus render + key parser + splash) dan `test/mock-llm.mjs`
+  (server SSE palsu untuk uji alur penuh).
+
 ## [1.1.5] — 2026-12-27
 
 - `/model <nama>` di REPL kini **menyimpan pilihan ke `config.json`** (`model` + `baseUrl` + `cred`

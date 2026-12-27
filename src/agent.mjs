@@ -17,11 +17,14 @@ export async function runAgent({ prompt, cfg, history = [], onEvent = () => {}, 
   let usage = { prompt: 0, completion: 0, total: 0 };
   let finalText = "";
   const onDelta = (delta) => onEvent({ type: "delta", text: delta });
+  const onThought = (delta) => onEvent({ type: "thought", text: delta, step: currentStep });
+  let currentStep = 1;
 
   for (let step = 1; step <= steps; step += 1) {
+    currentStep = step;
     let res;
     try {
-      res = await chatCompletion({ messages, tools: TOOLS, cfg, onDelta, signal });
+      res = await chatCompletion({ messages, tools: TOOLS, cfg, onDelta, onThought, signal });
     } catch (err) {
       if (err?.name === "AbortError") {
         onEvent({ type: "abort" });
@@ -35,6 +38,7 @@ export async function runAgent({ prompt, cfg, history = [], onEvent = () => {}, 
       usage.total += res.usage.total;
     }
     const msg = res.message;
+    if (msg.reasoning) onEvent({ type: "thought_done", text: msg.reasoning, step });
     const calls = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
     if (typeof msg.content === "string" && msg.content) onEvent({ type: "assistant", text: msg.content, step });
 

@@ -184,7 +184,7 @@ r = await cli(["help"]);
 assert.match(r.stdout, /vkagent-cli login/);
 assert.match(r.stdout, /whoami/);
 r = await cli(["version"]);
-assert.match(r.stdout.trim(), /^1\.1\./);
+assert.match(r.stdout.trim(), /^1\.\d+\.\d+$/);
 ok("help & version memuat perintah login/whoami/logout");
 
 // 9) default siteUrl tanpa --site / env: langsung situs dev, tidak perlu isi manual

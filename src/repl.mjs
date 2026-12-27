@@ -1,6 +1,8 @@
 import readline from "node:readline";
 import { runAgent } from "./agent.mjs";
 import { cleanHistory, latestSession, newSessionId, saveSession } from "./session.mjs";
+import { Tui, labelForTool } from "./tui.mjs";
+import { plainLine } from "./theme.mjs";
 
 const HELP = `Perintah dalam REPL:
   /help              tampilkan bantuan ini
@@ -10,7 +12,319 @@ const HELP = `Perintah dalam REPL:
   /clear             reset riwayat percakapan (sesi baru)
   /session           info sesi yang sedang berjalan
   /exit  atau Ctrl+D keluar
-`;
+
+Tombol:
+  Ctrl+T   buka/lipat blok Thought & hasil tool terakhir
+  PgUp/PgDn  gulir transcript · Esc = kembali ke bawah / batalkan proses
+  Ctrl+C   batalkan proses yang jalan, atau keluar saat senggang`;
+
+/** Ubah riwayat sesi tersimpan menjadi entri transcript TUI. */
+export function entriesFromHistory(messages = []) {
+  const out = [];
+  for (const m of messages) {
+    if (m.role === "user") out.push({ kind: "user", text: String(m.content || "") });
+    else if (m.role === "assistant") {
+      if (m.reasoning) out.push({ kind: "thought", text: String(m.reasoning), done: true });
+      if (m.content) out.push({ kind: "assistant", text: String(m.content) });
+      for (const call of m.tool_calls || []) {
+        let args = {};
+        try {
+          args = JSON.parse(call.function?.arguments || "{}");
+        } catch {
+          args = {};
+        }
+        const lbl = labelForTool(call.function?.name, args);
+        out.push({ kind: "run", verb: lbl.verb, detail: lbl.detail, ok: true, running: false });
+      }
+    } else if (m.role === "tool") {
+      const last = [...out].reverse().find((e) => e.kind === "run");
+      if (last) {
+        const text = String(m.content ?? "");
+        last.lines = text.split("\n").length;
+        last.result = text.slice(0, 4000);
+        last.ok = !/^error[:\s]/i.test(text);
+      }
+    }
+  }
+  return out;
+}
+
+function modelInfo(cfg) {
+  const list = Array.isArray(cfg.models) ? cfg.models : [];
+  const hit = list.find((m) => m.model === cfg.model) || {};
+  const name = hit.name && hit.name !== hit.model ? hit.name : cfg.model;
+  const plan = hit.free === false || hit.premium === true ? "pro" : "free";
+  return { name: name || "(model belum dipilih)", plan };
+}
+
+// ---------------- mode TUI (TTY) ----------------
+
+async function startTuiRepl({ cfg, resume, policy, version, splashDone }) {
+  const info = modelInfo(cfg);
+  let session = resume || {
+    id: newSessionId(),
+    workdir: cfg.workdir,
+    model: cfg.model,
+    createdAt: new Date().toISOString(),
+    messages: [],
+  };
+
+  const tui = new Tui({
+    cfg,
+    version,
+    history: [],
+    status: {
+      modelLabel: info.name,
+      plan: info.plan,
+      thinking: cfg.thinking || "medium",
+      policy: cfg.policy,
+      sessionId: session.id,
+      workdir: cfg.workdir,
+    },
+  });
+  tui.mount();
+
+  const welcome = resume
+    ? `Melanjutkan sesi ${session.id} · ${cleanHistory(session.messages).length} pesan tersimpan`
+    : `Sesi baru ${session.id} · ${cfg.workdir}`;
+  tui.add({ kind: "info", text: `vkagent-cli v${version}${splashDone ? "" : " · siap"}` });
+  tui.add({ kind: "info", text: welcome });
+  tui.add({ kind: "meta", text: 'Ketik /help untuk perintah · Ctrl+T buka Thought · PgUp/PgDn gulir transcript' });
+  if (resume) {
+    const restored = entriesFromHistory(cleanHistory(session.messages));
+    restored.forEach((e) => tui.add({ ...e, id: undefined }));
+  }
+
+  const approve =
+    policy === "ask"
+      ? async ({ name, args }) => tui.askApproval(`izinkan ${name} ${JSON.stringify(args).slice(0, 120)}`)
+      : undefined;
+
+  const refreshStatus = (patch = {}) => {
+    const mi = modelInfo(cfg);
+    tui.setStatus({
+      modelLabel: mi.name,
+      plan: mi.plan,
+      policy: cfg.policy,
+      sessionId: session.id,
+      messages: cleanHistory(session.messages).length,
+      ...patch,
+    });
+  };
+
+  const slash = async (text) => {
+    if (text === "/help") {
+      tui.add({ kind: "info", text: HELP });
+      return true;
+    }
+    if (text === "/clear") {
+      session = { ...session, id: newSessionId(), messages: [], createdAt: new Date().toISOString() };
+      tui.entries.length = 0;
+      tui.expanded.clear();
+      tui.add({ kind: "info", text: "Riwayat dibersihkan. Sesi baru: " + session.id });
+      refreshStatus();
+      return true;
+    }
+    if (text === "/session") {
+      tui.add({
+        kind: "info",
+        text: `sesi ${session.id} · ${cleanHistory(session.messages).length} pesan · model ${cfg.model} · izin ${cfg.policy} · ${cfg.workdir}`,
+      });
+      return true;
+    }
+    if (text.startsWith("/cwd")) {
+      const next = text.slice(4).trim();
+      if (next) cfg.workdir = next.startsWith("/") ? next : `${cfg.workdir}/${next}`.replace(/\/+$/, "");
+      tui.add({ kind: "info", text: "cwd: " + cfg.workdir });
+      refreshStatus();
+      return true;
+    }
+    if (text.startsWith("/model")) {
+      const next = text.slice(6).trim();
+      if (next === "refresh" || next === "sync") {
+        tui.setBusy(true, "sync model");
+        try {
+          const [{ fetchCliConfig }, { saveConfig, loadConfig }] = await Promise.all([import("./auth.mjs"), import("./config.mjs")]);
+          const res = await fetchCliConfig({ siteUrl: cfg.siteUrl, token: cfg.cliToken });
+          if (!res.ok) {
+            tui.add({ kind: "error", text: "Gagal ambil daftar model: " + (res.error || "tidak diketahui") });
+            return true;
+          }
+          const names = res.models.map((m) => m.model);
+          const keep = names.includes(cfg.model) ? cfg.model : names.includes(res.model) ? res.model : names[0] || cfg.model;
+          await saveConfig({ baseUrl: res.baseUrl || cfg.baseUrl, cred: res.cred || cfg.cred, models: res.models, model: keep });
+          const fresh = await loadConfig();
+          Object.assign(cfg, { baseUrl: fresh.baseUrl, cred: fresh.cred, model: fresh.model, models: fresh.models });
+          tui.add({ kind: "info", text: `Model dari web: ${fresh.models.length} tersedia, aktif ${fresh.model}` });
+        } catch (err) {
+          tui.add({ kind: "error", text: "Gagal ambil daftar model: " + err.message });
+        } finally {
+          tui.setBusy(false);
+          refreshStatus();
+        }
+        return true;
+      }
+      const list = Array.isArray(cfg.models) ? cfg.models : [];
+      if (!next) {
+        const rows = list.map((m, i) => {
+          const label = m.name && m.name !== m.model ? `${m.name} (${m.model})` : m.model;
+          return `  ${m.model === cfg.model ? "*" : " "} ${i + 1}. ${label}`;
+        });
+        tui.add({ kind: "info", text: ["model aktif: " + cfg.model, ...rows].join("\n") });
+        return true;
+      }
+      const byIndex = /^\d+$/.test(next) ? list[Number(next) - 1] : null;
+      const hit = byIndex || list.find((m) => m.model === next || m.name === next);
+      if (hit) {
+        cfg.model = hit.model;
+        if (hit.baseUrl) cfg.baseUrl = hit.baseUrl;
+        if (hit.cred) cfg.cred = hit.cred;
+      } else cfg.model = next;
+      try {
+        const { saveConfig } = await import("./config.mjs");
+        await saveConfig({ model: cfg.model, baseUrl: cfg.baseUrl, cred: cfg.cred });
+        tui.add({ kind: "info", text: "model: " + cfg.model + " (tersimpan)" });
+      } catch (err) {
+        tui.add({ kind: "error", text: "model: " + cfg.model + " (gagal simpan ke config: " + err.message + ")" });
+      }
+      refreshStatus();
+      return true;
+    }
+    if (text.startsWith("/")) {
+      tui.add({ kind: "info", text: "Perintah tidak dikenal. Ketik /help." });
+      return true;
+    }
+    return false;
+  };
+
+  const runTurn = async (text) => {
+    const controller = new AbortController();
+    tui.onCancel = () => controller.abort();
+    tui.setBusy(true, "berpikir");
+
+    let assistantEntry = null;
+    let thoughtEntry = null;
+    const runs = [];
+    let steps = 0;
+    let total = 0;
+
+    const finishThought = () => {
+      if (thoughtEntry && !thoughtEntry.done) {
+        thoughtEntry.done = true;
+        tui.expanded.delete(thoughtEntry.id);
+      }
+      thoughtEntry = null;
+    };
+
+    try {
+      const result = await runAgent({
+        prompt: text,
+        cfg,
+        history: cleanHistory(session.messages),
+        approve,
+        signal: controller.signal,
+        onEvent: (ev) => {
+          if (ev.type === "thought") {
+            if (!thoughtEntry) thoughtEntry = tui.add({ kind: "thought", text: "", done: false });
+            thoughtEntry.text += ev.text;
+            tui.draw();
+          } else if (ev.type === "thought_done") {
+            if (!thoughtEntry && ev.text) thoughtEntry = tui.add({ kind: "thought", text: ev.text, done: false });
+            if (thoughtEntry && !thoughtEntry.text) thoughtEntry.text = ev.text;
+            finishThought();
+            tui.draw();
+          } else if (ev.type === "delta") {
+            finishThought();
+            if (!assistantEntry) assistantEntry = tui.add({ kind: "assistant", text: "" });
+            assistantEntry.text += ev.text;
+            tui.draw();
+          } else if (ev.type === "tool") {
+            finishThought();
+            const lbl = labelForTool(ev.name, ev.args);
+            const entry = tui.add({
+              kind: "run",
+              verb: lbl.verb,
+              detail: lbl.detail,
+              ok: true,
+              running: true,
+              startedAt: Date.now(),
+              step: ev.step,
+              toolName: ev.name,
+            });
+            runs.push(entry);
+            assistantEntry = null;
+          } else if (ev.type === "tool_result") {
+            const entry = runs.find((r) => r.running && r.toolName === ev.name && r.step === ev.step) || runs.find((r) => r.running);
+            const output = String(ev.output ?? "");
+            if (entry) {
+              entry.running = false;
+              entry.durationMs = Date.now() - (entry.startedAt || Date.now());
+              entry.lines = output.split("\n").length;
+              entry.result = output.slice(0, 4000);
+              entry.ok = ev.allowed !== false && !/^error[:\s]/i.test(output);
+            }
+            tui.draw();
+          } else if (ev.type === "final") {
+            finishThought();
+            steps = ev.step || steps;
+            total = ev.usage?.total || total;
+            if (!assistantEntry && ev.text) assistantEntry = tui.add({ kind: "assistant", text: ev.text });
+            else if (assistantEntry && !assistantEntry.text && ev.text) assistantEntry.text = ev.text;
+            tui.draw();
+          } else if (ev.type === "abort") {
+            finishThought();
+            tui.add({ kind: "error", text: "proses dibatalkan" });
+          }
+        },
+      });
+
+      session = {
+        ...session,
+        workdir: cfg.workdir,
+        model: cfg.model,
+        title: session.title || text.slice(0, 80),
+        messages: result.messages,
+      };
+      await saveSession(session).catch(() => {});
+      if (!result.aborted) {
+        tui.add({ kind: "meta", text: `${result.steps} langkah · ${result.usage.total} token · sesi ${session.id}` });
+      }
+    } catch (err) {
+      finishThought();
+      const prev = [...tui.entries].reverse().find((e) => e.kind === "error" && e.text === err.message);
+      if (prev) prev.count = (prev.count || 1) + 1;
+      else tui.add({ kind: "error", text: err.message });
+    } finally {
+      tui.onCancel = null;
+      tui.setBusy(false);
+      refreshStatus();
+    }
+  };
+
+  let exitCode = 0;
+  try {
+    for (;;) {
+      const line = await tui.prompt();
+      if (line === "\u0003exit") break;
+      const text = String(line).trim();
+      if (!text) continue;
+      if (text === "/exit" || text === "/quit") break;
+      if (text.startsWith("/")) {
+        await slash(text);
+        continue;
+      }
+      tui.add({ kind: "user", text });
+      await runTurn(text);
+    }
+  } finally {
+    tui.unmount();
+    if (session.messages.length) await saveSession(session).catch(() => {});
+    console.log(`Sesi ${session.id} tersimpan · sampai jumpa.`);
+  }
+  return exitCode;
+}
+
+// ---------------- mode plain (non-TTY) ----------------
 
 function lineApprover(rl) {
   return ({ name, args }) =>
@@ -20,7 +334,7 @@ function lineApprover(rl) {
     });
 }
 
-export async function startRepl({ cfg, resume = null, policy }) {
+async function startPlainRepl({ cfg, resume, policy }) {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout, prompt: "vkagent-cli> " });
   let session = resume || {
     id: newSessionId(),
@@ -65,10 +379,7 @@ export async function startRepl({ cfg, resume = null, policy }) {
       const next = text.slice(6).trim();
       if (next === "refresh" || next === "sync") {
         try {
-          const [{ fetchCliConfig }, { saveConfig, loadConfig }] = await Promise.all([
-            import("./auth.mjs"),
-            import("./config.mjs"),
-          ]);
+          const [{ fetchCliConfig }, { saveConfig, loadConfig }] = await Promise.all([import("./auth.mjs"), import("./config.mjs")]);
           const res = await fetchCliConfig({ siteUrl: cfg.siteUrl, token: cfg.cliToken });
           if (!res.ok) {
             console.log("Gagal ambil daftar model: " + (res.error || "tidak diketahui"));
@@ -78,12 +389,7 @@ export async function startRepl({ cfg, resume = null, policy }) {
           const keep = names.includes(cfg.model) ? cfg.model : names.includes(res.model) ? res.model : names[0] || cfg.model;
           await saveConfig({ baseUrl: res.baseUrl || cfg.baseUrl, cred: res.cred || cfg.cred, models: res.models, model: keep });
           const fresh = await loadConfig();
-          Object.assign(cfg, {
-            baseUrl: fresh.baseUrl,
-            cred: fresh.cred,
-            model: fresh.model,
-            models: fresh.models,
-          });
+          Object.assign(cfg, { baseUrl: fresh.baseUrl, cred: fresh.cred, model: fresh.model, models: fresh.models });
           console.log(`Model dari web: ${fresh.models.length} tersedia, aktif ${fresh.model}`);
         } catch (err) {
           console.log("Gagal ambil daftar model: " + err.message);
@@ -109,7 +415,6 @@ export async function startRepl({ cfg, resume = null, policy }) {
         if (hit.baseUrl) cfg.baseUrl = hit.baseUrl;
         if (hit.cred) cfg.cred = hit.cred;
       } else cfg.model = next;
-      // Pilihan model disimpan ke config.json supaya tidak kembali ke default web saat CLI dibuka lagi.
       try {
         const { saveConfig } = await import("./config.mjs");
         await saveConfig({ model: cfg.model, baseUrl: cfg.baseUrl, cred: cfg.cred });
@@ -137,12 +442,13 @@ export async function startRepl({ cfg, resume = null, policy }) {
           if (ev.type === "delta") {
             process.stdout.write(ev.text);
             streamed = true;
-          } else if (ev.type === "assistant" && !streamed && ev.text) {
-            /* sudah ditangani event final */
+          } else if (ev.type === "thought" || ev.type === "thought_done") {
+            /* mode plain tidak menampilkan blok Thought */
           } else if (ev.type === "tool") {
             if (streamed) process.stdout.write("\n");
             streamed = false;
-            console.log(`  [${ev.step}] ${ev.name} ${JSON.stringify(ev.args).slice(0, 160)}`);
+            const lbl = labelForTool(ev.name, ev.args);
+            console.log(plainLine("run", `${lbl.verb} ${lbl.detail}`));
           } else if (ev.type === "tool_result") {
             console.log(`        → ${ev.output.replace(/\n/g, " ").slice(0, 160)}`);
           }
@@ -160,7 +466,7 @@ export async function startRepl({ cfg, resume = null, policy }) {
       console.log(`  (${result.steps} langkah, ${result.usage.total} token)`);
     } catch (err) {
       if (streamed) process.stdout.write("\n");
-      console.error("error: " + err.message);
+      console.error(plainLine("error", err.message));
     } finally {
       running = false;
     }
@@ -178,4 +484,14 @@ export async function startRepl({ cfg, resume = null, policy }) {
     if (!rl.closed) rl.prompt();
   }
   if (session.messages.length) await saveSession(session).catch(() => {});
+}
+
+/**
+ * Mulai REPL. Di TTY dengan dukungan terminal: TUI layar penuh ala capture.
+ * Di non-TTY: REPL baris-per-baris biasa (untuk pipa / agen lain).
+ */
+export async function startRepl({ cfg, resume = null, policy, version = "", splashDone = false, tui = true } = {}) {
+  const useTui = tui && process.stdout.isTTY && process.stdin.isTTY && process.env.VKAGENT_CLI_PLAIN !== "1";
+  if (useTui) return startTuiRepl({ cfg, resume, policy: policy || cfg.policy, version, splashDone });
+  return startPlainRepl({ cfg, resume, policy: policy || cfg.policy });
 }

@@ -21,7 +21,14 @@ function applyChunk(msg, chunk) {
   if (!choice) return null;
   const delta = choice.delta || choice.message || {};
   let textDelta = "";
+  let thoughtDelta = "";
   if (delta.role) msg.role = delta.role;
+  // model reasoning (DeepSeek reasoning_content / OpenRouter reasoning) -> blok Thought di TUI
+  const reasoning = delta.reasoning_content ?? delta.reasoning;
+  if (typeof reasoning === "string" && reasoning) {
+    msg.reasoning = (msg.reasoning || "") + reasoning;
+    thoughtDelta = reasoning;
+  }
   if (typeof delta.content === "string" && delta.content) {
     msg.content += delta.content;
     textDelta = delta.content;
@@ -36,10 +43,10 @@ function applyChunk(msg, chunk) {
     if (call.function?.arguments) slot.function.arguments += call.function.arguments;
     msg.tool_calls[index] = slot;
   }
-  return textDelta;
+  return { text: textDelta, thought: thoughtDelta };
 }
 
-function parseSseText(text, onDelta) {
+function parseSseText(text, onDelta, onThought) {
   const msg = emptyMessage();
   let usage = null;
   let seen = 0;
@@ -57,7 +64,8 @@ function parseSseText(text, onDelta) {
     seen += 1;
     if (chunk.usage) usage = normalizeUsage(chunk.usage) || usage;
     const delta = applyChunk(msg, chunk);
-    if (delta && onDelta) onDelta(delta);
+    if (delta?.text && onDelta) onDelta(delta.text);
+    if (delta?.thought && onThought) onThought(delta.thought);
   }
   if (!seen) return null;
   return { message: finalizeMessage(msg), usage };
@@ -67,6 +75,7 @@ function finalizeMessage(msg) {
   const clean = { role: msg.role || "assistant", content: msg.content || "" };
   const calls = (msg.tool_calls || []).filter(Boolean);
   if (calls.length) clean.tool_calls = calls;
+  if (msg.reasoning) clean.reasoning = msg.reasoning;
   return clean;
 }
 
@@ -75,7 +84,7 @@ export function endpointOf(cfg) {
   return base.endsWith("/chat/completions") ? base : `${base}/chat/completions`;
 }
 
-export async function chatCompletion({ messages, tools, toolChoice, temperature, maxTokens, cfg, onDelta, signal }) {
+export async function chatCompletion({ messages, tools, toolChoice, temperature, maxTokens, cfg, onDelta, onThought, signal }) {
   if (!cfg?.baseUrl) throw new Error("Base URL AI belum diisi (jalankan: vkagent-cli init)");
   const headers = { "content-type": "application/json" };
   if (cfg.cred) headers.authorization = ["Bearer", cfg.cred].join(" ");
@@ -135,13 +144,14 @@ export async function chatCompletion({ messages, tools, toolChoice, temperature,
         }
         if (parsed.usage) usage = normalizeUsage(parsed.usage) || usage;
         const delta = applyChunk(msg, parsed);
-        if (delta && onDelta) onDelta(delta);
+        if (delta?.text && onDelta) onDelta(delta.text);
+        if (delta?.thought && onThought) onThought(delta.thought);
       }
     }
     if (msg.content || msg.tool_calls.length) {
       return { message: finalizeMessage(msg), usage, latencyMs: Date.now() - started, model: cfg.model };
     }
-    const fallback = parseSseText(raw, null);
+    const fallback = parseSseText(raw, null, onThought);
     if (fallback?.message) return { message: fallback.message, usage: fallback.usage, latencyMs: Date.now() - started, model: cfg.model };
     throw new Error("Stream SSE selesai tanpa konten: " + raw.slice(0, 200));
   }
@@ -149,7 +159,7 @@ export async function chatCompletion({ messages, tools, toolChoice, temperature,
   const text = await res.text();
   const looksLikeSse = /^\s*data:\s*\{/.test(text);
   if (looksLikeSse) {
-    const parsed = parseSseText(text, onDelta);
+    const parsed = parseSseText(text, onDelta, onThought);
     if (parsed?.message) return { message: parsed.message, usage: parsed.usage, latencyMs: Date.now() - started, model: cfg.model };
   }
 
@@ -162,6 +172,8 @@ export async function chatCompletion({ messages, tools, toolChoice, temperature,
   }
   const message = data.choices?.[0]?.message;
   if (!message) throw new Error(`Respons tanpa choices[0].message: ${text.slice(0, 200)}`);
+  const reasoning = message.reasoning_content ?? message.reasoning;
+  if (onThought && typeof reasoning === "string" && reasoning) onThought(reasoning);
   if (onDelta && typeof message.content === "string" && message.content) onDelta(message.content);
   return { message, usage: normalizeUsage(data.usage), latencyMs: Date.now() - started, model: data.model || cfg.model };
 }

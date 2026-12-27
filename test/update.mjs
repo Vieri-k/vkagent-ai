@@ -107,7 +107,7 @@ async function test(name, fn) {
 await test("update --check melaporkan versi terbaru", async () => {
   const r = await run(["update", "--check"]);
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /terpasang: v1\.1\.4/);
+  assert.match(r.stdout, /terpasang: v1\.\d+\.\d+/);
   assert.match(r.stdout, /versi terbaru di server: v9\.9\.9/);
   assert.match(r.stdout, /Update tersedia: v9\.9\.9/);
 });
