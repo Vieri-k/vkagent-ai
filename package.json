@@ -1,0 +1,31 @@
+{
+  "name": "vkagent-cli",
+  "version": "1.1.1",
+  "description": "VK Agent CLI — coding agent terminal (OpenAI-compatible) untuk dipakai agen CLI: login akun (device flow), REPL, tool edit/grep, stream, sesi, dan mode headless NDJSON.",
+  "type": "module",
+  "bin": {
+    "vkagent-cli": "bin/vkagent-cli.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node test/run.mjs && node test/login.mjs"
+  },
+  "keywords": [
+    "agent",
+    "cli",
+    "coding-agent",
+    "llm",
+    "login",
+    "openai-compatible",
+    "vkagent"
+  ],
+  "license": "MIT",
+  "dependencies": {}
+}

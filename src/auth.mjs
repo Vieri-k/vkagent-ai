@@ -1,0 +1,113 @@
+/**
+ * Login akun untuk vkagent-cli — device authorization grant (pola `gh auth login`).
+ * Alur: POST /api/device/start -> user setujui di browser -> POST /api/device/poll -> token vk_live_...
+ */
+const DEFAULT_INTERVAL_MS = 2000;
+const MAX_POLL_FAILURES = 5;
+
+function siteBase(siteUrl) {
+  return String(siteUrl || "").trim().replace(/\/+$/, "");
+}
+
+async function requestJson(url, { method = "GET", token, body, timeoutMs = 15000 } = {}) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      method,
+      headers: {
+        accept: "application/json",
+        ...(body ? { "content-type": "application/json" } : {}),
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: ctrl.signal,
+    });
+    let data = {};
+    try {
+      data = await res.json();
+    } catch {
+      data = {};
+    }
+    return { status: res.status, data };
+  } catch (err) {
+    if (err && err.name === "AbortError") throw new Error("Server tidak menjawab (timeout). Cek koneksi lalu coba lagi.");
+    throw new Error(`Tidak bisa menghubungi ${url}: ${err.message}`);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function fetchMe({ siteUrl, token }) {
+  const base = siteBase(siteUrl);
+  if (!base) throw new Error("siteUrl kosong");
+  const { status, data } = await requestJson(`${base}/api/auth/me`, { token });
+  if (status === 401 || status === 403) return { ok: false, reason: data.error || "Token tidak valid" };
+  if (!data || data.ok !== true) return { ok: false, reason: data.error || `HTTP ${status}` };
+  return { ok: true, user: data.user, auth: data.auth || {} };
+}
+
+export async function revokeToken({ siteUrl, token }) {
+  const base = siteBase(siteUrl);
+  if (!base || !token) return { ok: false, reason: "tidak ada token" };
+  const { status, data } = await requestJson(`${base}/api/auth/logout`, { method: "POST", token, body: {} });
+  return { ok: status === 200 && data.ok === true, status };
+}
+
+/**
+ * Jalankan device flow sampai disetujui / ditolak / kedaluwarsa / dibatalkan.
+ * onPrompt({ verificationUrl, userCode, expiresIn }) dipanggil sekali setelah kode dibuat.
+ */
+export async function deviceLogin({ siteUrl, label, deviceName, intervalMs = DEFAULT_INTERVAL_MS, onPrompt, signal } = {}) {
+  const base = siteBase(siteUrl);
+  if (!base) throw new Error("siteUrl belum diatur. Pakai --site <url-situs-akun> atau VKAGENT_CLI_SITE.");
+
+  const start = await requestJson(`${base}/api/device/start`, { method: "POST", body: { deviceName: deviceName || "vkagent-cli" } });
+  if (start.status !== 200 || start.data.ok !== true) {
+    throw new Error(start.data.error || `Gagal memulai login (HTTP ${start.status})`);
+  }
+  const { deviceCode, userCode, verificationUrl, expiresIn, interval } = start.data;
+  if (onPrompt) onPrompt({ verificationUrl, userCode, expiresIn });
+
+  const waitMs = Math.max(500, Number(intervalMs) || (Number(interval) || 2) * 1000);
+  const deadline = Date.now() + (Number(expiresIn) || 600) * 1000;
+  let netFailures = 0;
+
+  while (true) {
+    if (signal && signal.aborted) return { status: "cancelled" };
+    if (Date.now() > deadline) return { status: "expired" };
+
+    await new Promise((resolve) => setTimeout(resolve, waitMs));
+    if (signal && signal.aborted) return { status: "cancelled" };
+
+    let poll;
+    try {
+      poll = await requestJson(`${base}/api/device/poll`, { method: "POST", body: { deviceCode } });
+      netFailures = 0;
+    } catch (err) {
+      netFailures += 1;
+      if (netFailures >= MAX_POLL_FAILURES) throw err;
+      continue;
+    }
+    const d = poll.data || {};
+    if (poll.status === 404) return { status: "invalid", error: d.error || "Kode tidak dikenal" };
+    if (d.status === "pending") continue;
+    if (d.status === "approved" && d.token) {
+      return {
+        status: "approved",
+        token: d.token,
+        label: d.label || deviceName || "vkagent-cli",
+        expiresAt: d.expiresAt || "",
+        account: d.account || null,
+      };
+    }
+    if (d.status === "denied") return { status: "denied" };
+    if (d.status === "expired") return { status: "expired" };
+    if (d.status === "consumed") return { status: "consumed" };
+    if (d.status === "slow_down") {
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+      continue;
+    }
+    return { status: d.status || "error", error: d.error || "Respons poll tidak dikenal" };
+  }
+}

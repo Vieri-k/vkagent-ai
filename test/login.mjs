@@ -1,0 +1,192 @@
+/**
+ * Uji alur login akun vkagent-cli (device flow) dengan server tiruan lokal:
+ *   login -> tampilkan URL + kode -> polling -> token tersimpan mode 600
+ *   whoami, doctor, logout, dan blokir run/exec saat belum login.
+ * Jalankan: node test/login.mjs
+ */
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import fs from "node:fs/promises";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+
+const execFileP = promisify(execFile);
+const here = path.dirname(fileURLToPath(import.meta.url));
+const bin = path.join(here, "..", "bin", "vkagent-cli.mjs");
+const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "vkagent-cli-login-"));
+const home = path.join(tmp, "home");
+const cfgPath = path.join(home, "config.json");
+
+function readBody(req) {
+  return new Promise((resolve) => {
+    const chunks = [];
+    req.on("data", (c) => chunks.push(c));
+    req.on("end", () => {
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}")); } catch { resolve({}); }
+    });
+  });
+}
+
+// ---- server login tiruan ----
+const devices = new Map();
+let approvedMode = "approve";
+let revokeCalls = 0;
+let meCalls = 0;
+const site = http.createServer(async (req, res) => {
+  const url = new URL(req.url, "http://127.0.0.1");
+  const json = (status, obj) => {
+    res.writeHead(status, { "content-type": "application/json" });
+    res.end(JSON.stringify(obj));
+  };
+  if (req.method === "POST" && url.pathname === "/api/device/start") {
+    const body = await readBody(req);
+    const deviceCode = "dc_" + Math.random().toString(36).slice(2);
+    const userCode = "VK-7QK2-9XPD";
+    devices.set(deviceCode, { userCode, deviceName: body.deviceName || "vkagent-cli", polls: 0, status: "pending" });
+    return json(200, {
+      ok: true,
+      deviceCode,
+      userCode,
+      verificationUrl: `https://situs-akun.contoh/device?code=${userCode}`,
+      expiresIn: 600,
+      interval: 1,
+      deviceName: body.deviceName || "vkagent-cli",
+    });
+  }
+  if (req.method === "POST" && url.pathname === "/api/device/poll") {
+    const body = await readBody(req);
+    const d = devices.get(body.deviceCode);
+    if (!d) return json(404, { ok: false, status: "invalid", error: "device_code tidak dikenal" });
+    d.polls += 1;
+    if (approvedMode === "deny" && d.polls >= 2) return json(200, { ok: true, status: "denied" });
+    if (approvedMode === "expired" && d.polls >= 2) return json(200, { ok: true, status: "expired" });
+    if (d.polls < 2) return json(200, { ok: true, status: "pending", interval: 1 });
+    if (d.status === "consumed") return json(200, { ok: true, status: "consumed" });
+    d.status = "consumed";
+    return json(200, {
+      ok: true,
+      status: "approved",
+      token: "vk_live_" + "UjiToken".repeat(6),
+      label: d.deviceName,
+      expiresAt: new Date(Date.now() + 30 * 86400_000).toISOString(),
+      account: { id: 7, username: "tirta", email: "tirta@contoh.id", displayName: "Tirta Purnomo", role: "member" },
+    });
+  }
+  if (req.method === "GET" && url.pathname === "/api/auth/me") {
+    meCalls += 1;
+    const h = String(req.headers.authorization || "");
+    if (!h.startsWith("Bearer vk_live_")) return json(401, { ok: false, error: "Belum login" });
+    return json(200, {
+      ok: true,
+      user: { id: 7, username: "tirta", email: "tirta@contoh.id", displayName: "Tirta Purnomo", role: "member" },
+      auth: { kind: "cli", label: "vkagent-cli@uji", expiresAt: new Date(Date.now() + 30 * 86400_000).toISOString() },
+    });
+  }
+  if (req.method === "POST" && url.pathname === "/api/auth/logout") {
+    revokeCalls += 1;
+    return json(200, { ok: true, revokedCliTokens: 1 });
+  }
+  return json(404, { ok: false, error: "tidak ada" });
+});
+await new Promise((r) => site.listen(0, "127.0.0.1", r));
+const SITE = `http://127.0.0.1:${site.address().port}`;
+
+const env = { ...process.env, VKAGENT_CLI_HOME: home, VKAGENT_CLI_CONFIG: cfgPath, VKAGENT_CLI_SITE: SITE };
+delete env.VKAGENT_CLI_TOKEN;
+delete env.VKAGENT_CLI_CRED;
+
+async function cli(args) {
+  try {
+    const { stdout, stderr } = await execFileP(process.execPath, [bin, ...args], { env, cwd: tmp });
+    return { code: 0, stdout, stderr };
+  } catch (e) {
+    return { code: e.code ?? 1, stdout: e.stdout || "", stderr: e.stderr || "" };
+  }
+}
+
+let passed = 0;
+const ok = (msg) => { passed += 1; console.log("OK  " + msg); };
+
+// 1) belum login: run / doctor diblokir
+let r = await cli(["run", "halo"]);
+assert.equal(r.code, 1);
+assert.match(r.stderr, /belum login/);
+r = await cli(["doctor"]);
+assert.equal(r.code, 1);
+assert.match(r.stdout, /FAIL\s+login akun/);
+ok("belum login: run & doctor diblokir");
+
+// 2) login device flow
+r = await cli(["login", "--site", SITE, "--device", "vkagent-cli@uji", "--base-url", "https://gateway.contoh/v1", "--model", "mock-1", "--no-repl"]);
+assert.equal(r.code, 0, r.stderr);
+assert.match(r.stdout, /Buka di browser: https:\/\/situs-akun\.contoh\/device\?code=VK-7QK2-9XPD/);
+assert.match(r.stdout, /Menunggu persetujuan/);
+assert.match(r.stdout, /Login berhasil sebagai Tirta Purnomo \(@tirta\)/);
+const stat = await fs.stat(cfgPath);
+assert.equal(stat.mode & 0o777, 0o600, "config harus mode 600");
+const cfg = JSON.parse(await fs.readFile(cfgPath, "utf8"));
+assert.match(cfg.cliToken, /^vk_live_/, "token tersimpan");
+assert.equal(cfg.cred, cfg.cliToken, "kredensial gateway memakai token akun");
+assert.equal(cfg.account, "tirta");
+ok("login: URL + kode tampil, polling sampai disetujui, token tersimpan mode 600");
+
+// 3) whoami
+r = await cli(["whoami"]);
+assert.equal(r.code, 0, r.stderr);
+assert.match(r.stdout, /@tirta/);
+assert.match(r.stdout, /tirta@contoh\.id/);
+assert.ok(!r.stdout.includes("UjiTokenUjiToken"), "token tidak boleh dicetak utuh");
+ok("whoami: menampilkan akun tanpa membocorkan token");
+
+// 4) doctor + config show mask
+r = await cli(["doctor"]);
+assert.equal(r.code, 0, r.stdout + r.stderr);
+assert.match(r.stdout, /OK\s+login akun/);
+assert.match(r.stdout, /OK\s+token akun: diterima server sebagai @tirta/);
+r = await cli(["config", "show"]);
+assert.ok(!r.stdout.includes("UjiTokenUjiToken"), "config show harus masking token");
+ok("doctor: status login OK + config masking");
+
+// 5) run lolos gerbang login (gagal di koneksi gateway, bukan di login)
+r = await cli(["run", "halo", "--no-save"]);
+assert.ok(!/belum login/.test(r.stderr), "run tidak boleh diblokir login lagi");
+ok("run: lolos gerbang login");
+
+// 6) logout mencabut token
+const before = revokeCalls;
+r = await cli(["logout"]);
+assert.equal(r.code, 0, r.stderr);
+assert.equal(revokeCalls, before + 1, "logout harus memanggil /api/auth/logout");
+const after = JSON.parse(await fs.readFile(cfgPath, "utf8"));
+assert.equal(after.cliToken, "");
+assert.equal(after.cred, "");
+r = await cli(["run", "halo"]);
+assert.equal(r.code, 1);
+assert.match(r.stderr, /belum login/);
+ok("logout: token dicabut + config bersih, run diblokir lagi");
+
+// 7) alur ditolak & kedaluwarsa
+approvedMode = "deny";
+r = await cli(["login", "--site", SITE, "--no-repl"]);
+assert.equal(r.code, 1);
+assert.match(r.stderr, /ditolak/i);
+approvedMode = "expired";
+r = await cli(["login", "--site", SITE, "--no-repl"]);
+assert.equal(r.code, 1);
+assert.match(r.stderr, /kedaluwarsa/i);
+ok("login: kode ditolak & kedaluwarsa berhenti dengan pesan jelas");
+
+// 8) help & version
+r = await cli(["help"]);
+assert.match(r.stdout, /vkagent-cli login/);
+assert.match(r.stdout, /whoami/);
+r = await cli(["version"]);
+assert.match(r.stdout.trim(), /^1\.1\./);
+ok("help & version memuat perintah login/whoami/logout");
+
+site.close();
+await fs.rm(tmp, { recursive: true, force: true });
+console.log(`\nSEMUA UJI LOGIN LULUS (${passed})`);

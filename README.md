@@ -1,0 +1,189 @@
+# VK Agent CLI (`vkagent-cli`) v1.1.1
+
+Coding agent terminal untuk **agen CLI** (OpenAI-compatible), pelengkap `vkagent` v2.0.0
+yang dipakai untuk server/gateway. Nol dependensi (Node >= 20), paket `.tgz` ±12 kB.
+
+Bedanya dengan `vkagent`:
+- **Streaming keluar** (delta teks tampil saat model menjawab, SSE bertahap).
+- **Tool khusus ngoding**: `bash`, `read_file` (bernomor baris), `write_file`, `edit_file`
+  (pengganti teks persis, wajib cocok 1x), `grep` (regex + skip `node_modules`/`.git`), `list_dir`.
+- **Sesi** tersimpan di `~/.vkagent-cli/sessions/<id>.json` — bisa dilanjutkan (`continue`).
+- **REPL interaktif** dengan slash command (`/help`, `/cwd`, `/model`, `/clear`, `/session`).
+- **Mode headless NDJSON** untuk dijalankan/dikendalikan CLI agent lain (`exec --json` + `schema`).
+- **Kebijakan izin**: `policy: auto` (default) atau `ask` (konfirmasi tiap tool; di non-TTY ditolak).
+
+## Instalasi
+
+**Di server build (folder paket ada di sini):**
+
+```bash
+cd workspace/developer/vkagent-cli
+npm install -g ./vkagent-cli-1.1.1.tgz     # atau: npm install -g .
+
+vkagent-cli login --site <url-situs-akun> --base-url <url-gateway>/v1 --model op/gpt-6.3-astra --workdir /srv/proyek
+vkagent-cli doctor --ping
+```
+
+**Di server kosong:** folder `workspace/developer/vkagent-cli` tidak ada di sana. Bawa file
+`vkagent-cli-1.1.1.tgz` (scp dari server build) atau publish ke npm dulu, pastikan Node 20+,
+lalu `sudo npm install -g ./vkagent-cli-1.1.1.tgz`. Panduan lengkap langkah demi langkah (termasuk
+login akun, isi endpoint model, troubleshooting): `workspace/06-reports/developer/2026-12-27-panduan-instalasi-vkagent-cli-server-kosong.md`
+atau jalankan `scripts/install-server-kosong.sh` di server tujuan.
+
+## Login wajib (device flow, pola `gh auth login`)
+
+Semua layanan vkagent wajib login pakai akun terdaftar. `run`, `exec`, `repl`, dan `doctor`
+menolak jalan sebelum login. Di TTY, `vkagent-cli` tanpa kredensial langsung masuk alur login.
+
+```text
+$ vkagent-cli login
+Buka di browser: <url-situs-akun>/device?code=VK-7QK2-9XPD
+Kode perangkat   : VK-7QK2-9XPD
+Kode berlaku 10 menit.
+Menunggu persetujuan... (Ctrl+C untuk batal)
+Login berhasil sebagai Tirta (@tirta).
+Token tersimpan di ~/.vkagent-cli/config.json (mode 600)
+```
+
+- CLI `POST {site}/api/device/start` -> dapat `device_code` + `user_code` (berlaku 10 menit).
+- Kamu login di situs, buka `/device?code=...`, cek nama perangkat + IP, klik **Setujui**.
+- CLI polling `POST {site}/api/device/poll` tiap 2 detik; setelah disetujui server menerbitkan
+  token `vk_live_...` (berlaku 30 hari, disimpan hash-nya di server).
+- Token dipakai sebagai `Authorization: Bearer vk_live_...` dan ditulis ke `cred` + `cliToken`.
+- `vkagent-cli logout` mencabut token di server (`revoked_at`); daftar perangkat bisa dicabut
+  juga dari halaman **Akun** di situs.
+- Status lain: `pending`, `expired`, `denied`, `consumed` — CLI berhenti dengan pesan jelas.
+
+Site login bisa lewat flag atau env: `--site <url>` / `VKAGENT_CLI_SITE`. **Tanpa default** — `--site` wajib diisi saat login pertama.
+
+## Perintah
+
+| Perintah | Fungsi |
+| :--- | :--- |
+| `vkagent-cli login [--site <url>] [--device <nama>]` | login akun (device flow), simpan token mode 600 |
+| `vkagent-cli whoami` | tampilkan akun yang login + masa berlaku token |
+| `vkagent-cli logout` | cabut token akun di perangkat ini |
+| `vkagent-cli uninstall [--yes] [--keep-data] [--purge]` | copot agent di perangkat ini: cabut token, hapus config + sesi, opsional copot paket global |
+| `vkagent-cli` | REPL interaktif (default bila TTY) |
+| `vkagent-cli run "<tugas>"` | sekali jalan, cetak jawaban akhir (streaming) |
+| `vkagent-cli exec "<tugas>" --json` | headless, event NDJSON untuk agen CLI lain |
+| `vkagent-cli continue` | lanjutkan sesi terakhir di workdir ini |
+| `vkagent-cli sessions [list\|show <id>\|rm <id>]` | kelola riwayat sesi |
+| `vkagent-cli init [--base-url --key --model --workdir --ask --no-bash]` | tulis `~/.vkagent-cli/config.json` (mode 600); kredensial manual, opsional |
+| `vkagent-cli config show` / `set <field> <nilai>` | lihat / ubah config (kredensial dimasking) |
+| `vkagent-cli doctor [--ping]` | cek Node, config, status login, kredensial, workdir, ping model |
+| `vkagent-cli schema` | JSON tool manifest + format event + exit code |
+| `vkagent-cli version` / `help` | info |
+
+Flag umum: `--workdir <dir>`, `--model <nama>`, `--max-steps <n>`, `--ask`, `--yes`, `--json`,
+`--quiet`, `--verbose`, `--no-save`.
+
+## Format NDJSON (`exec --json`)
+
+Satu event per baris:
+
+```json
+{"type":"delta","text":"..."}
+{"type":"tool","step":1,"name":"edit_file","args":{...}}
+{"type":"tool_result","step":1,"name":"edit_file","ok":true,"output":"OK: app.js diubah"}
+{"type":"final","text":"Selesai: ...","steps":3,"usage":{"prompt":10,"completion":5,"total":15}}
+```
+
+Exit code: `0` sukses, `1` error/konfigurasi, `2` pemakaian salah, `130` dibatalkan.
+Contoh integrasi dari CLI agent lain:
+
+```bash
+vkagent-cli exec "perbaiki bug di src/api.mjs lalu jalankan test" --json --workdir /srv/proyek
+echo "perbaiki bug di src/api.mjs" | vkagent-cli exec --json --workdir /srv/proyek
+```
+
+## Config (`~/.vkagent-cli/config.json`, mode 600)
+
+```json
+{
+  "baseUrl": "https://gateway-anda/v1",
+  "siteUrl": "https://situs-akun-anda",
+  "cliToken": "vk_live_***",
+  "cliTokenExpiresAt": "2027-01-26T10:00:00.000Z",
+  "account": "tirta",
+  "cred": "vk_live_***",
+  "model": "op/gpt-6.3-astra",
+  "temperature": 0.5,
+  "maxSteps": 24,
+  "timeoutMs": 180000,
+  "workdir": "/srv/proyek",
+  "allowBash": true,
+  "policy": "auto"
+}
+```
+
+Env override: `VKAGENT_CLI_BASE_URL`, `VKAGENT_CLI_CRED`, `VKAGENT_CLI_MODEL`,
+`VKAGENT_CLI_WORKDIR`, `VKAGENT_CLI_SITE`, `VKAGENT_CLI_TOKEN`, `VKAGENT_CLI_HOME`,
+`VKAGENT_CLI_CONFIG`.
+
+## Keamanan
+
+- Config mode 600, kredensial & token login dimasking di `config show`, `doctor`, `whoami`.
+- Wajib login akun: `run/exec/repl/doctor` diblokir sebelum ada token; token bisa dicabut
+  kapan saja (logout / halaman Akun).
+- Semua path tool dibatasi di dalam `workdir`; path di-resolve symlink-nya (`realpath`)
+  dan ditolak bila mengarah keluar workdir, termasuk target tulis yang berupa symlink.
+- File kredensial ditolak di semua tool (`read_file`, `write_file`, `edit_file`, `grep`,
+  `list_dir`): `.ssh`, `authorized_keys`, `credentials.txt`, `.env` (kecuali `.env.example`/
+  `.env.sample`/`.env.template`).
+- Perintah `bash` diblokir: `sudo`, `shutdown`/`reboot`, `mkfs`, `dd if=`, `rm -rf /`,
+  akses `.ssh`, `authorized_keys`, `credentials.txt`, `.env` (termasuk `cat .env` berspasi/kutip).
+- Prompt `exec`/`run` boleh dikirim lewat stdin non-TTY (`echo "..." | vkagent-cli exec --json`);
+  stdin kosong => pesan pemakaian + exit 2.
+- `policy: ask` minta izin tiap tool; tanpa TTY tool otomatis ditolak.
+
+## Uninstall (copot) per perangkat
+
+Tiga langkah: cabut token → hapus data lokal → copot paket npm. Perintah `uninstall`
+mengerjakan ketiganya (langkah paket npm dengan `--purge`).
+
+```bash
+vkagent-cli uninstall              # TTY: minta konfirmasi y/N
+vkagent-cli uninstall --yes --purge   # non-TTY/otomatis: cabut token + hapus data + copot paket global
+vkagent-cli uninstall --yes --keep-data  # hanya cabut token di server, config tetap ada
+```
+
+| Perangkat | Perintah | Data lokal yang dihapus |
+| :--- | :--- | :--- |
+| Linux / macOS | `vkagent-cli uninstall --yes --purge` | `~/.vkagent-cli/` (config + sesi) |
+| Windows (PowerShell) | `vkagent-cli uninstall --yes --purge` | `%USERPROFILE%\.vkagent-cli\` |
+| Perangkat hilang | tidak perlu akses perangkat | cabut token di halaman Akun situs (`/account`) |
+
+Manual (kalau `uninstall` tidak bisa jalan):
+
+```bash
+vkagent-cli logout                 # cabut token di server
+npm uninstall -g vkagent-cli       # copot paket global
+rm -rf ~/.vkagent-cli              # hapus config + sesi  (Windows: Remove-Item -Recurse -Force "$env:USERPROFILE\.vkagent-cli")
+which vkagent-cli                  # pastikan sudah tidak ada
+```
+
+Di non-TTY, `uninstall` tanpa `--yes` ditolak dengan exit code 2 (tidak menghapus apa pun).
+Sisa yang perlu dicek: `~/.vkagent-cli` dan baris `VKAGENT_CLI_*` di `~/.bashrc`/`~/.profile`.
+
+## Uji
+
+```bash
+npm test     # test/run.mjs (mock upstream: init, doctor, run, exec --json, sessions, schema,
+             # policy ask, regresi keamanan) + test/login.mjs (device flow: login, whoami,
+             # logout, blokir sebelum login, ditolak/kedaluwarsa)
+```
+
+Status terakhir: **SEMUA UJI LULUS** — `test/run.mjs` 14 blok (16 panggilan upstream tiruan,
+termasuk blok 9 `uninstall`: tanpa `--yes` ditolak exit 2, `--keep-data` hanya cabut token,
+`--yes` hapus config + sesi) dan `test/login.mjs` 8 blok alur login.
+Uji independen QA (`workspace/06-reports/qa/2026-12-25-uji-vkagent-cli.mjs`): 38/38 HIJAU.
+
+## Publikasi npm (belum dijalankan, butuh akun)
+
+```bash
+npm login
+npm publish --access public
+```
+
+Tanpa publish pun bisa dipasang dari server ini: `npm install -g ./vkagent-cli-1.1.1.tgz`.
