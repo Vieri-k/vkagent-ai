@@ -67,10 +67,16 @@ Tombol di TUI:
 | `Ctrl+T` | buka/lipat blok `Thought` & hasil tool (dari yang terbaru ke atas) |
 | `PgUp` / `PgDn` | gulir transcript · `Esc` kembali ke bawah |
 | `↑` / `↓` | riwayat prompt |
-| `Tab` | lengkapi perintah slash |
+| `Tab` | isi perintah slash yang sedang disorot di menu |
+| `↑` / `↓` (saat menu `/` terbuka) | pindah pilihan menu |
+| `Esc` (saat menu `/` terbuka) | tutup menu tanpa menghapus ketikan |
 | `Ctrl+C` | batalkan proses yang jalan, atau keluar saat senggang |
 | `Ctrl+D` | keluar |
 
+- **Menu slash**: ketik `/` di kotak input -> daftar perintah (`/help`, `/model`, `/cwd`,
+  `/session`, `/clear`, `/exit`, `/quit`) + deskripsinya muncul tepat di atas kotak input dan
+  ikut menyaring saat Anda mengetik (`/m` -> `/model`). `Enter` memilih yang disorot, `Enter`
+  lagi menjalankannya. Di mode `--plain`, `/` + Enter menampilkan daftar yang sama.
 - Blok `Thought` muncul kalau model mengirim `reasoning_content` (mis. DeepSeek R1/V4 Flash).
 - Baris tool: `✓ Ran <perintah> · 1.2s · 42 lines`; gagal → `✗` merah. Enter tool yang sama dua kali
   berturut-turut digabung jadi `×2`.

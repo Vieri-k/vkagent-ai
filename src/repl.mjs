@@ -1,7 +1,7 @@
 import readline from "node:readline";
 import { runAgent } from "./agent.mjs";
 import { cleanHistory, latestSession, newSessionId, saveSession } from "./session.mjs";
-import { Tui, labelForTool } from "./tui.mjs";
+import { SLASH_COMMANDS, Tui, labelForTool } from "./tui.mjs";
 import { plainLine } from "./theme.mjs";
 import { rawRestore } from "./screen.mjs";
 
@@ -13,6 +13,10 @@ const HELP = `Perintah dalam REPL:
   /clear             reset riwayat percakapan (sesi baru)
   /session           info sesi yang sedang berjalan
   /exit  atau Ctrl+D keluar
+
+Menu slash:
+  Ketik "/" saja -> daftar perintah langsung muncul di atas kotak input.
+  Panah atas/bawah pindah pilihan · Tab isi otomatis · Enter jalankan · Esc tutup.
 
 Tombol:
   Ctrl+T   buka/lipat blok Thought & hasil tool terakhir
@@ -90,7 +94,7 @@ async function startTuiRepl({ cfg, resume, policy, version, splashDone }) {
     : `Sesi baru ${session.id} · ${cfg.workdir}`;
   tui.add({ kind: "info", text: `vkagent-cli v${version}${splashDone ? "" : " · siap"}` });
   tui.add({ kind: "info", text: welcome });
-  tui.add({ kind: "meta", text: 'Ketik /help untuk perintah · Ctrl+T buka Thought · PgUp/PgDn gulir transcript' });
+  tui.add({ kind: "meta", text: 'Ketik / untuk daftar perintah · Ctrl+T buka Thought · PgUp/PgDn gulir transcript' });
   if (resume) {
     const restored = entriesFromHistory(cleanHistory(session.messages));
     restored.forEach((e) => tui.add({ ...e, id: undefined }));
@@ -191,8 +195,12 @@ async function startTuiRepl({ cfg, resume, policy, version, splashDone }) {
       refreshStatus();
       return true;
     }
+    if (text === "/") {
+      tui.add({ kind: "info", text: SLASH_COMMANDS.map((c) => `  ${c.cmd.padEnd(12)} ${c.desc}`).join("\n") });
+      return true;
+    }
     if (text.startsWith("/")) {
-      tui.add({ kind: "info", text: "Perintah tidak dikenal. Ketik /help." });
+      tui.add({ kind: "info", text: "Perintah tidak dikenal. Ketik /help atau / untuk daftar perintah." });
       return true;
     }
     return false;
@@ -426,8 +434,12 @@ async function startPlainRepl({ cfg, resume, policy }) {
       console.log("model: " + cfg.model + " (tersimpan)");
       return;
     }
+    if (text === "/") {
+      console.log(SLASH_COMMANDS.map((c) => `  ${c.cmd.padEnd(12)} ${c.desc}`).join("\n"));
+      return;
+    }
     if (text.startsWith("/")) {
-      console.log("Perintah tidak dikenal. Ketik /help.");
+      console.log("Perintah tidak dikenal. Ketik / untuk daftar perintah.");
       return;
     }
 

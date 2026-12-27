@@ -1,6 +1,6 @@
 {
   "name": "vkagent-cli",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "VK Agent CLI — coding agent terminal (OpenAI-compatible) untuk dipakai agen CLI: login akun (device flow), REPL, tool edit/grep, stream, sesi, dan mode headless NDJSON.",
   "type": "module",
   "bin": {

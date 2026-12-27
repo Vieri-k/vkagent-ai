@@ -130,6 +130,40 @@ export function collapsibleEntries(entries) {
   return entries.filter((e) => e.kind === "thought" || e.kind === "run");
 }
 
+// ---------- menu slash command ----------
+
+export const SLASH_COMMANDS = [
+  { cmd: "/help", desc: "tampilkan bantuan & daftar tombol" },
+  { cmd: "/model", desc: "lihat / ganti model · /model refresh ambil ulang daftar", arg: true },
+  { cmd: "/cwd", desc: "lihat / ganti direktori kerja sesi", arg: true },
+  { cmd: "/session", desc: "info sesi yang sedang berjalan" },
+  { cmd: "/clear", desc: "reset riwayat percakapan (sesi baru)" },
+  { cmd: "/exit", desc: "keluar dari CLI" },
+  { cmd: "/quit", desc: "keluar dari CLI" },
+];
+
+/** Daftar slash command yang cocok dengan awal buffer (menu muncul selama belum ada spasi). */
+export function slashMenuItems(buffer) {
+  const text = String(buffer || "").toLowerCase();
+  if (!text.startsWith("/") || text.includes(" ")) return [];
+  const hits = SLASH_COMMANDS.filter((c) => c.cmd.startsWith(text));
+  // dulu "" -> semua perintah muncul, termasuk saat baru ketik "/"
+  return hits;
+}
+
+/** Baris-baris menu slash untuk digambar di atas kotak input. */
+export function renderSlashMenu({ cols, items = [], selected = 0, maxRows = 8 }) {
+  const width = Math.max(20, cols);
+  const shown = items.slice(0, Math.max(1, maxRows));
+  return shown.map((it, i) => {
+    const on = i === selected;
+    const bullet = on ? paint("▸", C.accent, { bold: true }) : paint("▸", C.faint);
+    const cmd = paint(it.cmd.padEnd(16), on ? C.accent : C.bright, { bold: on });
+    const desc = paint(truncate(it.desc, Math.max(8, width - 22)), on ? C.text : C.dim);
+    return truncate(`${paint("│", C.accent)} ${bullet} ${cmd} ${desc}`, width);
+  });
+}
+
 // ---------- kotak input & status ----------
 
 export function renderInputLine({ cols, buffer = "", cursor = 0, focused = true, busy = false, approval = null, tick = 0 }) {
@@ -179,10 +213,11 @@ export function renderStatusLines({ cols, status = {}, tick = 0, busy = false })
   return [truncate(line1, cols), truncate(line2, cols)];
 }
 
-export function renderFrame({ cols, rows, entries = [], expanded = new Set(), buffer = "", cursor = 0, focused = true, busy = false, approval = null, status = {}, scroll = 0, tick = 0 }) {
+export function renderFrame({ cols, rows, entries = [], expanded = new Set(), buffer = "", cursor = 0, focused = true, busy = false, approval = null, status = {}, scroll = 0, tick = 0, menu = null }) {
   const width = Math.max(40, cols);
   const height = Math.max(10, rows);
-  const bodyHeight = Math.max(3, height - 4);
+  const menuLines = menu && menu.items && menu.items.length ? renderSlashMenu({ cols: width, items: menu.items, selected: menu.selected || 0, maxRows: Math.max(2, Math.floor(height / 3)) }) : [];
+  const bodyHeight = Math.max(3, height - 4 - menuLines.length);
   const all = renderEntries(entries, width, { expanded, tick });
   const maxScroll = Math.max(0, all.length - bodyHeight);
   const scrolled = Math.min(Math.max(0, scroll), maxScroll);
@@ -193,7 +228,7 @@ export function renderFrame({ cols, rows, entries = [], expanded = new Set(), bu
   const divider = paint("─".repeat(width), C.accent);
   const inputLine = renderInputLine({ cols: width, buffer, cursor, focused, busy, approval, tick });
   const [s1, s2] = renderStatusLines({ cols: width, status, tick, busy });
-  return [...visible, divider, inputLine, s1, s2];
+  return [...visible, divider, ...menuLines, inputLine, s1, s2];
 }
 
 // ---------- mesin input keyboard ----------
@@ -313,6 +348,9 @@ export class Tui {
     this.historyIndex = -1;
     this.scroll = 0;
     this.tick = 0;
+    this.menuIndex = 0;
+    this.menuDismissed = false;
+    this.menuNavigated = false;
     this.busy = false;
     this.busyLabel = "";
     this.approval = null;
@@ -380,8 +418,37 @@ export class Tui {
     return process.stdout.rows || 24;
   }
 
+  slashItems() {
+    if (this.busy || this.approval || this.menuDismissed) return [];
+    return slashMenuItems(this.buffer);
+  }
+
+  resetMenuOnEdit() {
+    this.menuDismissed = false;
+    this.menuIndex = 0;
+    this.menuNavigated = false;
+  }
+
+  menuSelected(items) {
+    if (!items.length) return 0;
+    const idx = Math.min(Math.max(0, this.menuIndex), items.length - 1);
+    return idx;
+  }
+
+  /** Terapkan pilihan menu ke kotak input (belum mengirim). */
+  applySlash(item) {
+    if (!item) return;
+    const next = item.cmd + (item.arg ? " " : "");
+    this.buffer = next;
+    this.cursor = next.length;
+    this.menuIndex = 0;
+    this.menuNavigated = false;
+    this.menuDismissed = true;
+  }
+
   draw() {
     if (!this.mounted || this.closed) return;
+    const items = this.slashItems();
     const frame = renderFrame({
       cols: this.cols(),
       rows: this.rows(),
@@ -395,6 +462,7 @@ export class Tui {
       status: this.status,
       scroll: this.scroll,
       tick: this.tick,
+      menu: items.length ? { items, selected: this.menuSelected(items) } : null,
     });
     this.screen.draw(frame);
   }
@@ -470,6 +538,9 @@ export class Tui {
       this.buffer = "";
       this.cursor = 0;
       this.historyIndex = -1;
+      this.menuIndex = 0;
+      this.menuDismissed = false;
+      this.menuNavigated = false;
       this.draw();
     });
   }
@@ -504,19 +575,57 @@ export class Tui {
       return;
     }
 
+    const menu = this.slashItems();
+    if (menu.length) {
+      if (key.name === "up") {
+        this.menuIndex = (this.menuSelected(menu) - 1 + menu.length) % menu.length;
+        this.menuNavigated = true;
+        this.draw();
+        return;
+      }
+      if (key.name === "down") {
+        this.menuIndex = (this.menuSelected(menu) + 1) % menu.length;
+        this.menuNavigated = true;
+        this.draw();
+        return;
+      }
+      if (key.name === "tab") {
+        this.applySlash(menu[this.menuSelected(menu)]);
+        this.draw();
+        return;
+      }
+      if (key.name === "escape" && !this.scroll) {
+        this.menuDismissed = true;
+        this.draw();
+        return;
+      }
+      if (key.name === "enter" && !this.busy) {
+        const chosen = menu[this.menuSelected(menu)];
+        // Enter saat perintah belum lengkap = pilih dari menu; kalau sudah persis, jalankan.
+        if (chosen && this.buffer.trim() !== chosen.cmd) {
+          this.applySlash(chosen);
+          this.draw();
+          return;
+        }
+      }
+    }
+
     switch (key.name) {
       case "char":
         this.buffer = this.buffer.slice(0, this.cursor) + key.text + this.buffer.slice(this.cursor);
         this.cursor += key.text.length;
+        this.resetMenuOnEdit();
         break;
       case "paste":
         this.buffer = this.buffer.slice(0, this.cursor) + key.text.replace(/\n/g, " ") + this.buffer.slice(this.cursor);
         this.cursor += key.text.length;
+        this.resetMenuOnEdit();
         break;
       case "backspace":
         if (this.cursor > 0) {
           this.buffer = this.buffer.slice(0, this.cursor - 1) + this.buffer.slice(this.cursor);
           this.cursor -= 1;
+          this.resetMenuOnEdit();
         }
         break;
       case "delete":
@@ -629,6 +738,9 @@ export class Tui {
         this.buffer = "";
         this.cursor = 0;
         this.scroll = 0;
+        this.menuIndex = 0;
+        this.menuDismissed = false;
+        this.menuNavigated = false;
         if (!text) {
           this.draw();
           return;
@@ -648,14 +760,17 @@ export class Tui {
   }
 }
 
-const SLASH = ["/help", "/model", "/cwd", "/clear", "/session", "/exit", "/compact", "/expand", "/quit"];
+const SLASH = SLASH_COMMANDS.map((c) => c.cmd);
 
 export function completeSlash(buffer) {
   const text = String(buffer || "");
   if (!text.startsWith("/")) return "";
   if (text.includes(" ")) return "";
   const hits = SLASH.filter((c) => c.startsWith(text));
-  if (hits.length === 1) return hits[0] + (hits[0] === "/model" || hits[0] === "/cwd" ? " " : "");
+  if (hits.length === 1) {
+    const item = SLASH_COMMANDS.find((c) => c.cmd === hits[0]);
+    return hits[0] + (item && item.arg ? " " : "");
+  }
   if (hits.length > 1) {
     let prefix = hits[0];
     for (const h of hits) {

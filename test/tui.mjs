@@ -3,7 +3,7 @@
  * Jalankan: node test/tui.mjs
  */
 import assert from "node:assert/strict";
-import { renderEntries, renderFrame, renderStatusLines, parseKeys, labelForTool, completeSlash } from "../src/tui.mjs";
+import { renderEntries, renderFrame, renderStatusLines, parseKeys, labelForTool, completeSlash, slashMenuItems, renderSlashMenu, SLASH_COMMANDS, Tui } from "../src/tui.mjs";
 import { buildSplashFrame } from "../src/splash.mjs";
 import { wrapPlain, visWidth, stripAnsi, truncate } from "../src/theme.mjs";
 import { enterScreen, leaveScreen, screenActive, setScreenMode } from "../src/termguard.mjs";
@@ -203,6 +203,83 @@ check("klik mouse & focus event tidak mengetik ke kotak input", () => {
   );
   assert.ok(!keys.some((k) => k.name === "char" && /[<;M]/.test(k.text)), "tidak ada sisa urutan mouse masuk buffer");
   assert.equal(keys.filter((k) => k.name === "ignore").length, 4);
+});
+
+check("menu slash muncul begitu ketik / dan menyaring sesuai awalan", () => {
+  const all = slashMenuItems("/");
+  assert.ok(all.length >= 5, "semua perintah tampil saat buffer hanya '/': " + all.length);
+  assert.ok(all.some((c) => c.cmd === "/help") && all.some((c) => c.cmd === "/model"));
+  assert.deepEqual(slashMenuItems("/m").map((c) => c.cmd), ["/model"]);
+  assert.deepEqual(slashMenuItems("/he").map((c) => c.cmd), ["/help"]);
+  assert.equal(slashMenuItems("/model ").length, 0, "sudah ada spasi -> menu tutup");
+  assert.equal(slashMenuItems("halo").length, 0);
+});
+
+check("baris menu slash: seleksi ditandai, ada deskripsi, lebar aman", () => {
+  const items = slashMenuItems("/");
+  for (const cols of [40, 80, 120]) {
+    const lines = renderSlashMenu({ cols, items, selected: 1 });
+    assert.equal(lines.length, items.length);
+    for (const l of lines) assert.ok(visWidth(l) <= cols, `lebar ${visWidth(l)} > ${cols}`);
+  }
+  const plain = renderSlashMenu({ cols: 100, items, selected: 0 }).map(stripAnsi);
+  assert.match(plain[0], /▸ \/help\s+tampilkan bantuan/);
+  assert.match(plain[1], /\/model\s+lihat \/ ganti model/);
+});
+
+check("frame dengan menu tetap setinggi layar dan menu duduk di atas kotak input", () => {
+  const items = slashMenuItems("/");
+  const frame = renderFrame({ cols: 100, rows: 24, entries, buffer: "/", menu: { items, selected: 0 } }).map(stripAnsi);
+  assert.equal(frame.length, 24);
+  assert.ok(frame[24 - 3 - items.length].includes("▸ /help"), "baris pertama menu");
+  assert.ok(frame[24 - 4 - items.length].startsWith("─"), "garis pemisah tepat di atas menu");
+  assert.ok(frame[21].includes("▌ /"), "kotak input di bawah menu");
+});
+
+check("Tui: panah pindah pilihan, Tab mengisi kotak input, Enter menjalankan", () => {
+  const tui = new Tui({ cfg: { workdir: "/tmp", model: "m" }, status: {} });
+  tui.draw = () => {};
+  tui.buffer = "/";
+  tui.cursor = 1;
+  const items = tui.slashItems();
+  assert.equal(items.length, slashMenuItems("/").length);
+  tui.handleKey({ name: "down" });
+  assert.equal(tui.menuSelected(tui.slashItems()), 1);
+  tui.handleKey({ name: "up" });
+  assert.equal(tui.menuSelected(tui.slashItems()), 0);
+  tui.handleKey({ name: "tab" });
+  assert.equal(tui.buffer, "/help");
+  assert.equal(tui.cursor, 5);
+  assert.equal(tui.slashItems().length, 0, "menu tertutup setelah dipilih");
+  // Enter pada perintah yang sudah persis mengirim baris ke REPL
+  let sent = null;
+  tui.pendingResolve = (v) => (sent = v);
+  tui.buffer = "/model 2";
+  tui.cursor = 8;
+  tui.handleKey({ name: "enter" });
+  assert.equal(sent, "/model 2");
+});
+
+check("Tui: Escape menutup menu tanpa menghapus ketikan", () => {
+  const tui = new Tui({ cfg: { workdir: "/tmp", model: "m" }, status: {} });
+  tui.draw = () => {};
+  tui.buffer = "/m";
+  tui.cursor = 2;
+  assert.equal(tui.slashItems().length, 1);
+  tui.handleKey({ name: "escape" });
+  assert.equal(tui.slashItems().length, 0);
+  assert.equal(tui.buffer, "/m");
+  tui.handleKey({ name: "char", text: "o" });
+  assert.equal(tui.buffer, "/mo");
+  assert.equal(tui.slashItems().length, 1, "navigasi/ketikan baru memunculkan menu lagi");
+});
+
+check("semua perintah di menu benar-benar dikenali REPL", () => {
+  const cmds = SLASH_COMMANDS.map((c) => c.cmd);
+  for (const c of ["/help", "/model", "/cwd", "/session", "/clear", "/exit", "/quit"]) {
+    assert.ok(cmds.includes(c), "menu kurang " + c);
+  }
+  assert.ok(!cmds.includes("/compact"), "perintah yang belum ada tidak ditampilkan di menu");
 });
 
 if (!process.exitCode) console.log(`\n${passed} test TUI lulus`);

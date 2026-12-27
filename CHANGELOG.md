@@ -2,6 +2,21 @@
 
 Semua perubahan penting paket `vkagent-cli`.
 
+## [1.2.3] — 2026-12-27
+
+- **Menu slash muncul otomatis saat mengetik `/`** di kotak input TUI: daftar perintah
+  (`/help`, `/model`, `/cwd`, `/session`, `/clear`, `/exit`, `/quit`) beserta deskripsi
+  singkat tampil tepat di atas kotak input, dan ikut menyaring saat huruf berikutnya diketik
+  (`/m` -> `/model`).
+- Navigasi menu: panah atas/bawah pindah pilihan (▸), `Tab` mengisi kotak input, `Enter`
+  memilih perintah yang sedang disorot lalu `Enter` lagi menjalankannya (kalau perintah sudah
+  diketik persis, sekali Enter langsung jalan), `Esc` menutup menu tanpa menghapus ketikan.
+- Mode baris-per-baris (`--plain`): mengetik `/` lalu Enter menampilkan daftar perintah yang
+  sama; pesan "perintah tidak dikenal" kini mengarahkan ke `/`.
+- `/compact` dan `/expand` yang belum pernah diimplementasikan dihapus dari daftar saran
+  supaya menu hanya berisi perintah yang benar-benar jalan.
+- Baris sambutan TUI: "Ketik / untuk daftar perintah". Teks `/help` menjelaskan cara pakai menu.
+
 ## [1.2.2] — 2026-12-27
 
 - **Layar hitam setelah terminal diklik diperbaiki dari akarnya**: TUI **tidak lagi memakai
