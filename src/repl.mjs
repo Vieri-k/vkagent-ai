@@ -6,6 +6,7 @@ const HELP = `Perintah dalam REPL:
   /help              tampilkan bantuan ini
   /cwd [path]        lihat / ganti direktori kerja sesi
   /model [nama]      lihat / ganti model
+  /model refresh     ambil ulang daftar model dari web VK Agent
   /clear             reset riwayat percakapan (sesi baru)
   /session           info sesi yang sedang berjalan
   /exit  atau Ctrl+D keluar
@@ -62,6 +63,33 @@ export async function startRepl({ cfg, resume = null, policy }) {
     }
     if (text.startsWith("/model")) {
       const next = text.slice(6).trim();
+      if (next === "refresh" || next === "sync") {
+        try {
+          const [{ fetchCliConfig }, { saveConfig, loadConfig }] = await Promise.all([
+            import("./auth.mjs"),
+            import("./config.mjs"),
+          ]);
+          const res = await fetchCliConfig({ siteUrl: cfg.siteUrl, token: cfg.cliToken });
+          if (!res.ok) {
+            console.log("Gagal ambil daftar model: " + (res.error || "tidak diketahui"));
+            return;
+          }
+          const names = res.models.map((m) => m.model);
+          const keep = names.includes(cfg.model) ? cfg.model : names.includes(res.model) ? res.model : names[0] || cfg.model;
+          await saveConfig({ baseUrl: res.baseUrl || cfg.baseUrl, cred: res.cred || cfg.cred, models: res.models, model: keep });
+          const fresh = await loadConfig();
+          Object.assign(cfg, {
+            baseUrl: fresh.baseUrl,
+            cred: fresh.cred,
+            model: fresh.model,
+            models: fresh.models,
+          });
+          console.log(`Model dari web: ${fresh.models.length} tersedia, aktif ${fresh.model}`);
+        } catch (err) {
+          console.log("Gagal ambil daftar model: " + err.message);
+        }
+        return;
+      }
       const list = Array.isArray(cfg.models) ? cfg.models : [];
       if (!next) {
         if (list.length > 1) {

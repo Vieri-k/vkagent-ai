@@ -5,7 +5,7 @@ import readline from "node:readline/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { CONFIG_FILE, FIELDS, HOME_DIR, SECRET_FIELDS, SESSION_DIR, loadConfig, loggedIn, publicConfig, ready, saveConfig } from "../src/config.mjs";
-import { deviceLogin, fetchMe, revokeToken } from "../src/auth.mjs";
+import { deviceLogin, fetchCliConfig, fetchMe, revokeToken } from "../src/auth.mjs";
 import { runAgent } from "../src/agent.mjs";
 import { chatCompletion } from "../src/llm.mjs";
 import { TOOLS } from "../src/tools.mjs";
@@ -13,7 +13,7 @@ import { cleanHistory, listSessions, loadSession, latestSession, newSessionId, r
 import { startRepl } from "../src/repl.mjs";
 import { checkUpdate, clearUpdateCache, downloadTgz, installTgz } from "../src/update.mjs";
 
-const VERSION = "1.1.3";
+const VERSION = "1.1.4";
 
 const HELP = `VK Agent CLI v${VERSION} — coding agent terminal (OpenAI-compatible)
 
@@ -27,7 +27,8 @@ Pemakaian:
   vkagent-cli exec "<tugas>"          mode headless untuk agen CLI lain (--json = NDJSON event)
   vkagent-cli continue                lanjutkan sesi terakhir di direktori kerja ini
   vkagent-cli init [--base-url <url>] [--key <kredensial>] [--model <nama>] [--workdir <dir>]
-  vkagent-cli config [show | set <field> <nilai>]
+  vkagent-cli config [show | set <field> <nilai> | sync]
+                                      sync = ambil ulang baseUrl + daftar model dari web VK Agent
   vkagent-cli sessions [list | show <id> | rm <id>]
   vkagent-cli doctor [--ping]
   vkagent-cli update [--auto] [--check] [--force]
@@ -82,10 +83,51 @@ function requireLogin(cfg) {
   return false;
 }
 
-function requireReady(cfg) {
+/**
+ * Tarik baseUrl + daftar model dari panel model web VK Agent (Configuration > Model)
+ * memakai token login. Hasilnya disimpan ke config.json dan mengubah cfg di tempat.
+ */
+async function syncModelConfig(cfg) {
+  if (!loggedIn(cfg)) return { ok: false, error: "belum login" };
+  const res = await fetchCliConfig({ siteUrl: cfg.siteUrl, token: cfg.cliToken });
+  if (!res.ok) return res;
+  const names = res.models.map((m) => m.model);
+  const patch = {
+    baseUrl: res.baseUrl || cfg.baseUrl,
+    cred: res.cred || cfg.cred,
+    models: res.models,
+  };
+  if (res.model && names.includes(res.model)) patch.model = res.model;
+  else if (cfg.model && names.includes(cfg.model)) patch.model = cfg.model;
+  else if (names.length) patch.model = names[0];
+  if (res.temperature != null && Number.isFinite(Number(res.temperature))) patch.temperature = Number(res.temperature);
+  if (res.maxSteps != null && Number.isFinite(Number(res.maxSteps))) patch.maxSteps = Number(res.maxSteps);
+  if (res.timeoutMs != null && Number.isFinite(Number(res.timeoutMs))) patch.timeoutMs = Number(res.timeoutMs);
+  const saved = await saveConfig(patch);
+  const fresh = await loadConfig();
+  Object.assign(cfg, {
+    baseUrl: fresh.baseUrl,
+    cred: fresh.cred,
+    model: fresh.model,
+    models: fresh.models,
+    temperature: fresh.temperature,
+    maxSteps: fresh.maxSteps,
+    timeoutMs: fresh.timeoutMs,
+  });
+  return { ok: true, count: fresh.models.length, model: fresh.model };
+}
+
+async function requireReady(cfg) {
   if (!requireLogin(cfg)) return false;
   if (ready(cfg)) return true;
-  console.error("vkagent-cli belum lengkap. Jalankan: vkagent-cli config set baseUrl <url-gateway>/v1 lalu vkagent-cli config set model <nama>");
+  // belum lengkap: coba tarik pengaturan model dari web sebelum menyerah
+  const sync = await syncModelConfig(cfg);
+  if (sync.ok && ready(cfg)) return true;
+  console.error(
+    "vkagent-cli belum lengkap." +
+      (sync.ok === false && sync.error ? ` Sinkron pengaturan model gagal: ${sync.error}.` : "") +
+      " Atur model di web VK Agent (Configuration > Model) lalu jalankan: vkagent-cli config sync"
+  );
   process.exitCode = 1;
   return false;
 }
@@ -149,7 +191,7 @@ async function cmdLogin(flags) {
   if (flags["base-url"]) patch.baseUrl = String(flags["base-url"]);
   if (flags.model) patch.model = String(flags.model);
   if (flags.workdir) patch.workdir = path.resolve(String(flags.workdir));
-  const saved = await saveConfig(patch);
+  await saveConfig(patch);
 
   const who = result.account
     ? `${result.account.displayName || result.account.username} (@${result.account.username})`
@@ -158,11 +200,19 @@ async function cmdLogin(flags) {
   if (result.expiresAt) console.log("Token berlaku sampai: " + new Date(result.expiresAt).toLocaleString("id-ID"));
   console.log("Token tersimpan di " + CONFIG_FILE + " (mode 600)");
 
-  if (saved && !ready(saved)) {
-    console.log("Lengkapi endpoint/model: vkagent-cli config set baseUrl <url-gateway>/v1 lalu vkagent-cli config set model <nama>");
+  // Pengaturan model dipusatkan di web VK Agent: tarik otomatis setelah login.
+  const cfg = await loadConfig();
+  const sync = await syncModelConfig(cfg);
+  if (sync.ok) {
+    console.log(`Model dari web: ${sync.count} tersedia, aktif ${sync.model}. Ganti di dalam CLI dengan: /model`);
+  } else {
+    console.log("Sinkron pengaturan model dari web gagal: " + (sync.error || "tidak diketahui"));
+  }
+
+  if (!ready(cfg)) {
+    console.log("Belum lengkap: atur model vkagent-cli di web VK Agent (Configuration > Model), lalu jalankan: vkagent-cli config sync");
   } else if (process.stdin.isTTY && !flags["no-repl"]) {
-    const cfg = await applyCliFlags(saved, flags);
-    await startRepl({ cfg, policy: cfg.policy });
+    await startRepl({ cfg: applyCliFlags(cfg, flags), policy: cfg.policy });
   }
 }
 
@@ -359,6 +409,18 @@ async function cmdConfig(args) {
     console.log(JSON.stringify(publicConfig(cfg), null, 2));
     return;
   }
+  if (args[0] === "sync") {
+    const result = await syncModelConfig(cfg);
+    if (!result.ok) {
+      console.error("Gagal sinkron pengaturan model dari web: " + (result.error || "tidak diketahui"));
+      process.exitCode = 1;
+      return;
+    }
+    console.log(`OK  ${result.count} model dari web, aktif: ${result.model}`);
+    for (const m of cfg.models) console.log(`  ${m.model === result.model ? "*" : " "} ${m.name || m.model}`);
+    console.log("Ganti model: vkagent-cli config set model <nama>");
+    return;
+  }
   if (args[0] === "set") {
     const field = args[1];
     const value = args.slice(2).join(" ");
@@ -380,7 +442,7 @@ async function cmdConfig(args) {
     console.log(`Tersimpan: ${field} = ${SECRET_FIELDS.includes(field) ? publicConfig(next)[field] : String(next[field])}`);
     return;
   }
-  console.error("Pemakaian: vkagent-cli config [show | set <field> <nilai>]");
+  console.error("Pemakaian: vkagent-cli config [show | set <field> <nilai> | sync]");
   process.exitCode = 2;
 }
 
@@ -396,6 +458,7 @@ async function cmdDoctor(flags) {
     ["baseUrl", Boolean(cfg.baseUrl), cfg.baseUrl || "(kosong) — isi: vkagent-cli config set baseUrl <url-gateway>/v1"],
     ["kredensial", Boolean(cfg.cred), cfg.cred ? publicConfig(cfg).cred : "(kosong)"],
     ["model", Boolean(cfg.model), cfg.model || "(kosong)"],
+    ["daftar model", true, `${(cfg.models || []).length} model — sinkron dari web: vkagent-cli config sync`],
     ["workdir", await fs.access(cfg.workdir).then(() => true).catch(() => false), cfg.workdir],
   ];
   for (const [label, ok, detail] of checks) console.log(`${ok ? "OK  " : "FAIL"}  ${label}: ${detail}`);
@@ -501,7 +564,7 @@ async function cmdRun(rest, flags, { oneShot = false } = {}) {
     return;
   }
   const cfg = await applyCliFlags(await loadConfig(), flags);
-  if (!requireReady(cfg)) return;
+  if (!(await requireReady(cfg))) return;
 
   const session = flags.continue || flags.continue === true ? await latestSession(cfg.workdir) : null;
   const printer = makePrinter(flags);
@@ -546,7 +609,7 @@ async function cmdRun(rest, flags, { oneShot = false } = {}) {
 
 async function cmdContinue(flags) {
   const cfg = await applyCliFlags(await loadConfig(), flags);
-  if (!requireReady(cfg)) return;
+  if (!(await requireReady(cfg))) return;
   const resume = await latestSession(cfg.workdir);
   if (!resume) {
     console.error("Belum ada sesi di " + cfg.workdir + ". Jalankan: vkagent-cli");
@@ -651,7 +714,7 @@ try {
       // instalasi baru: langsung masuk alur login, bukan error config
       if (process.stdin.isTTY) await cmdLogin(flags);
       else if (requireLogin(cfg)) await startRepl({ cfg, policy: cfg.policy });
-    } else if (requireReady(cfg)) {
+    } else if (await requireReady(cfg)) {
       await startRepl({ cfg, policy: cfg.policy });
     }
   } else {

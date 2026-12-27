@@ -23,7 +23,7 @@ fi
 
 if [ -z "$TGZ" ] || [ ! -f "$TGZ" ]; then
   say "GAGAL: file paket .tgz tidak ditemukan."
-  say "Bawa dari server build: scp <server-build>:/.../vkagent-cli-1.1.3.tgz ."
+  say "Bawa dari server build: scp <server-build>:/.../vkagent-cli-1.1.4.tgz ."
   exit 1
 fi
 
@@ -47,8 +47,7 @@ say ""
 say "Langkah berikutnya (login wajib sebelum run/exec/repl):"
 say "  1) vkagent-cli login   # site default https://vkagent-ai.vieni.my.id (tambah --site <url> untuk produksi)"
 say "     lalu buka URL /device?code=... di browser dan klik Setujui."
-say "  2) vkagent-cli config set baseUrl <url-gateway>/v1"
-say "     vkagent-cli config set model <nama-model>"
-say "     vkagent-cli config set cred <API-KEY-ENDPOINT>"
-say "     vkagent-cli config set workdir /srv/proyek"
+say "     (baseUrl + daftar model otomatis diambil dari web VK Agent: Configuration > Model)"
+say "  2) vkagent-cli config set workdir /srv/proyek"
+say "     vkagent-cli config sync     # tarik ulang daftar model dari web kapan saja"
 say "  3) vkagent-cli doctor --ping"

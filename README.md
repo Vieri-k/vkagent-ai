@@ -1,4 +1,4 @@
-# VK Agent CLI (`vkagent-cli`) v1.1.3
+# VK Agent CLI (`vkagent-cli`) v1.1.4
 
 Coding agent terminal untuk **agen CLI** (OpenAI-compatible), pelengkap `vkagent` v2.0.0
 yang dipakai untuk server/gateway. Nol dependensi (Node >= 20), paket `.tgz` ±12 kB.
@@ -18,19 +18,19 @@ Bedanya dengan `vkagent`:
 
 ```bash
 cd workspace/developer/vkagent-cli
-npm install -g ./vkagent-cli-1.1.3.tgz     # atau: npm install -g .
+npm install -g ./vkagent-cli-1.1.4.tgz     # atau: npm install -g .
 
-vkagent-cli login                              # buka URL, login di browser, klik Setujui (site default: https://vkagent-ai.vieni.my.id)
-vkagent-cli config set baseUrl <url-gateway>/v1
-vkagent-cli config set model op/gpt-6.3-astra
+vkagent-cli login                              # buka URL, login, klik Setujui
+#   -> baseUrl + daftar model otomatis diambil dari web VK Agent (Configuration > Model)
 vkagent-cli config set workdir /srv/proyek
+vkagent-cli config sync                        # tarik ulang daftar model kapan saja
 vkagent-cli doctor --ping
 ```
 
 **Di server kosong:** folder `workspace/developer/vkagent-cli` tidak ada di sana. Bawa file
-`vkagent-cli-1.1.3.tgz` (scp dari server build) atau publish ke npm dulu, pastikan Node 20+,
-lalu `sudo npm install -g ./vkagent-cli-1.1.3.tgz`. Panduan lengkap langkah demi langkah (termasuk
-login akun, isi endpoint model, troubleshooting): `workspace/06-reports/developer/2026-12-27-panduan-instalasi-vkagent-cli-server-kosong.md`
+`vkagent-cli-1.1.4.tgz` (scp dari server build) atau publish ke npm dulu, pastikan Node 20+,
+lalu `sudo npm install -g ./vkagent-cli-1.1.4.tgz`. Panduan lengkap langkah demi langkah (termasuk
+login akun, pengaturan model terpusat di web, troubleshooting): `workspace/06-reports/developer/2026-12-27-panduan-instalasi-vkagent-cli-server-kosong.md`
 atau jalankan `scripts/install-server-kosong.sh` di server tujuan.
 
 ## Auto-update
@@ -212,4 +212,4 @@ npm login
 npm publish --access public
 ```
 
-Tanpa publish pun bisa dipasang dari server ini: `npm install -g ./vkagent-cli-1.1.3.tgz`.
+Tanpa publish pun bisa dipasang dari server ini: `npm install -g ./vkagent-cli-1.1.4.tgz`.

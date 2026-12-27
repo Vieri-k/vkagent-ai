@@ -2,6 +2,21 @@
 
 Semua perubahan penting paket `vkagent-cli`.
 
+## [1.1.4] — 2026-12-27
+
+- **Pengaturan model dipusatkan di web VK Agent v2.0** (menu Configuration > Model).
+  Setelah `vkagent-cli login` berhasil, CLI menarik `baseUrl` + daftar model aktif dari
+  `GET /api/cli/config` (situs akun) dan menyimpannya ke `config.json` — jadi tidak perlu
+  lagi `vkagent-cli config set baseUrl ...` dan `config set model ...`.
+- `/model` di REPL langsung menampilkan daftar model hasil pengaturan web; `/model <nama>`
+  mengganti model, `/model refresh` menarik ulang daftar dari web tanpa keluar REPL.
+- Perintah baru `vkagent-cli config sync` untuk menarik ulang pengaturan model; `run`/`exec`/
+  `continue`/REPL juga mencoba sinkron otomatis kalau konfigurasi belum lengkap.
+- Kalau panel web belum punya model aktif, pesan galatnya jelas (arahkan ke
+  Configuration > Model), bukan lagi menyuruh isi endpoint manual.
+- Situs akun: endpoint `GET /api/cli/config` (butuh token login CLI) membaca pengaturan dari
+  panel model hq-chat (127.0.0.1:3100) sehingga satu sumber kebenaran.
+
 ## [1.1.3] — 2026-12-27
 
 - **Auto-update**: `vkagent-cli update` (unduh + pasang sendiri), `update --auto`

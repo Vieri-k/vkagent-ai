@@ -47,6 +47,34 @@ export async function fetchMe({ siteUrl, token }) {
   return { ok: true, user: data.user, auth: data.auth || {} };
 }
 
+/**
+ * Ambil pengaturan model vkagent-cli dari situs akun (panel Configuration > Model).
+ * Dipanggil otomatis setelah login supaya baseUrl + daftar model langsung terisi.
+ */
+export async function fetchCliConfig({ siteUrl, token, timeoutMs = 10000 }) {
+  const base = siteBase(siteUrl);
+  if (!base) return { ok: false, error: "siteUrl kosong" };
+  let status = 0;
+  let data = {};
+  try {
+    ({ status, data } = await requestJson(`${base}/api/cli/config`, { token, timeoutMs }));
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+  if (status === 401 || status === 403) return { ok: false, error: data.error || "Token tidak valid" };
+  if (!data || data.ok !== true) return { ok: false, error: data.error || `HTTP ${status}` };
+  return {
+    ok: true,
+    baseUrl: String(data.baseUrl || ""),
+    cred: String(data.cred || ""),
+    model: String(data.model || ""),
+    models: Array.isArray(data.models) ? data.models : [],
+    temperature: data.temperature,
+    maxSteps: data.maxSteps,
+    timeoutMs: data.timeoutMs,
+  };
+}
+
 export async function revokeToken({ siteUrl, token }) {
   const base = siteBase(siteUrl);
   if (!base || !token) return { ok: false, reason: "tidak ada token" };
