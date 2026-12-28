@@ -22,8 +22,8 @@ export function compareVersions(a, b) {
  * @param {{current?: string, min?: string, updateCommand?: string}} opts
  */
 export function outdatedMessage({ current = CLI_VERSION, min = "", updateCommand = UPDATE_COMMAND } = {}) {
-  const versi = min ? ` (terpasang v${current}, terbaru v${min})` : ` (terpasang v${current})`;
-  return `Update tersedia — silakan perbarui vkagent-cli pada device Anda${versi}. Jalankan: ${updateCommand}`;
+  const versi = min ? ` (installed v${current}, latest v${min})` : ` (installed v${current})`;
+  return `Update available — please update vkagent-cli on your device${versi}. Run: ${updateCommand}`;
 }
 
 export const OUTDATED_CODE = "cli_outdated";

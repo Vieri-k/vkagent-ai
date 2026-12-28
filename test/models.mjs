@@ -44,7 +44,7 @@ const site = http.createServer(async (req, res) => {
         ok: false,
         code: "cli_outdated",
         error:
-          "Update tersedia — silakan perbarui vkagent-cli pada device Anda (terpasang v1.5.0, terbaru v1.7.0). Jalankan: vkagent-ai update",
+          "Update available — please update vkagent-cli on your device (installed v1.5.0, latest v1.7.0). Run: vkagent-ai update",
         minVersion: "1.7.0",
         updateCommand: "vkagent-ai update",
       });
@@ -168,7 +168,7 @@ await check("CLI ketinggalan versi (426): ditolak, pesan update, daftar cache ti
   const res = await refreshActiveModels(cfg);
   assert.equal(res.ok, false);
   assert.equal(res.code, "cli_outdated");
-  assert.match(res.error, /perbarui vkagent-cli pada device Anda/i);
+  assert.match(res.error, /please update vkagent-cli on your device/i);
   assert.deepEqual(
     cfg.models.map((m) => m.model),
     before

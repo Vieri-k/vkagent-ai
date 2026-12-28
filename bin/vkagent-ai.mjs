@@ -575,7 +575,7 @@ async function cmdUpdate(flags) {
     return;
   }
   if (flags.check) {
-    console.log(`Update tersedia: v${res.latest.version}. Jalankan: vkagent-ai update`);
+    console.log(`Update available: v${res.latest.version}. Run: vkagent-ai update`);
     return;
   }
   if (!auto) {
@@ -883,16 +883,16 @@ async function enforceLatestVersion(cfg, flags) {
   if (!r.updateAvailable || !r.latest) return true;
   const msg = outdatedMessage({ current: VERSION, min: r.latest.version });
   if (cfg.autoUpdate) {
-    console.error(`vkagent-ai: versi baru v${r.latest.version} terdeteksi, memasang otomatis...`);
+    console.error(`vkagent-ai: new version v${r.latest.version} detected, installing automatically...`);
     try {
       const dl = await downloadTgz(r.latest.tgzUrl);
       if (r.latest.sha256 && dl.sha256 !== r.latest.sha256) throw new Error("sha256 paket tidak cocok");
       const inst = await installTgz(dl.path, { allowSudo: false });
       if (!inst.ok) throw new Error(inst.message);
       await clearUpdateCache();
-      console.error(`OK  v${r.latest.version} terpasang. Jalankan ulang perintah ini.`);
+      console.error(`OK  v${r.latest.version} installed. Re-run this command.`);
     } catch (err) {
-      console.error(`${msg} (update otomatis gagal: ${err.message})`);
+      console.error(`${msg} (automatic update failed: ${err.message})`);
     }
   } else {
     console.error(msg);
@@ -1011,9 +1011,9 @@ if (!SKIP_UPDATE_CHECK) {
       const self = new URL(import.meta.url).pathname;
       const child = spawn(process.execPath, [self, "update", "--auto", "--quiet"], { detached: true, stdio: "ignore" });
       child.unref();
-      return `vkagent-ai: memperbarui ke v${r.latest.version} di latar belakang...`;
+      return `vkagent-ai: updating to v${r.latest.version} in the background...`;
     }
-    return `vkagent-ai: versi baru v${r.latest.version} tersedia (terpasang v${VERSION}). Jalankan: vkagent-ai update`;
+    return `vkagent-ai: new version v${r.latest.version} available (installed v${VERSION}). Run: vkagent-ai update`;
   })().catch(() => "");
 }
 

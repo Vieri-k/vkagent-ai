@@ -113,7 +113,7 @@ await test("update --check melaporkan versi terbaru", async () => {
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /terpasang: v1\.\d+\.\d+/);
   assert.match(r.stdout, /versi terbaru di server: v9\.9\.9/);
-  assert.match(r.stdout, /Update tersedia: v9\.9\.9/);
+  assert.match(r.stdout, /Update available: v9\.9\.9/);
 });
 
 await test("cache cek harian dibuat di ~/.vkagent-ai/update-check.json", async () => {
@@ -151,7 +151,7 @@ await test("update kedua: sudah versi terbaru", async () => {
 await test("CLI ketinggalan versi: perintah diblokir dengan pesan update", async () => {
   const r = await run(["run", "halo"]);
   assert.equal(r.code, 1);
-  assert.match(r.stderr, /Update tersedia — silakan perbarui vkagent-cli pada device Anda/);
+  assert.match(r.stderr, /Update available — please update vkagent-cli on your device/);
   assert.match(r.stderr, /vkagent-ai update/);
   assert.doesNotMatch(r.stdout, /halo/);
 });

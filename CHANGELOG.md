@@ -6,6 +6,12 @@ Semua perubahan penting paket `vkagent-ai`.
 
 WAJIB UPDATE: CLI yang belum diperbarui tidak bisa mengakses daftar model di web VK Agent 2.0.
 
+- 2026-12-29 (revisi teks, permintaan Pak Vieri): semua pesan update kini bahasa Inggris —
+  "Update available — please update vkagent-cli on your device (installed vX, latest vY).
+  Run: vkagent-ai update". Berlaku di situs akun (`server.mjs`), webapp (`/api/vkagent/config`),
+  `src/version.mjs`, dan pesan update di `bin/vkagent-ai.mjs`. Paket 1.7.0 di `/cli/` di-pack ulang
+  (sha256 baru, versi tetap 1.7.0 supaya tidak memaksa update ulang).
+
 - Situs akun (`vkagent-site`) menolak `GET /api/cli/config` dengan **HTTP 426** (`code:
   cli_outdated`) kalau header `x-vkagent-version` kosong atau lebih rendah dari versi di
   `data/cli-release.json`. Pesan: "Update tersedia — silakan perbarui vkagent-cli pada device
