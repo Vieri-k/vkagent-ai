@@ -10,6 +10,32 @@ export function resumeHintLine(sessionId) {
   return `Sesi ${sessionId} tersimpan. Untuk melanjutkan sesi ini, jalankan: vkagent-cli --session ${sessionId} continue`;
 }
 
+/** Sesi tanpa percakapan tidak ditulis; jangan cetak petunjuk "tersimpan" untuk itu. */
+export function emptySessionLine(sessionId) {
+  return `Sesi ${sessionId} kosong (belum ada percakapan), jadi tidak disimpan. Jalankan vkagent-cli lalu kirim satu pesan dulu.`;
+}
+
+export function saveFailedLine(sessionId, err) {
+  const why = err && err.message ? err.message : String(err || "sebab tidak diketahui");
+  return `GAGAL menyimpan sesi ${sessionId}: ${why}. Sesi ini tidak bisa dilanjutkan.`;
+}
+
+/**
+ * Tulis sesi lalu kembalikan hasilnya, supaya pemanggil tidak pernah mengumumkan
+ * "tersimpan" untuk sesi yang gagal ditulis. Bentuk: { saved, reason, error }.
+ */
+export async function persistSession(session, save = saveSession) {
+  if (!session || !Array.isArray(session.messages) || !session.messages.length) {
+    return { saved: false, reason: "empty" };
+  }
+  try {
+    await save(session);
+    return { saved: true, reason: "saved" };
+  } catch (error) {
+    return { saved: false, reason: "error", error };
+  }
+}
+
 const HELP = `Perintah dalam REPL:
   /help              tampilkan bantuan ini
   /cwd [path]        lihat / ganti direktori kerja sesi
@@ -301,7 +327,10 @@ async function startTuiRepl({ cfg, resume, policy, version, splashDone }) {
         title: session.title || text.slice(0, 80),
         messages: result.messages,
       };
-      await saveSession(session).catch(() => {});
+      const wrote = await persistSession(session);
+      if (!wrote.saved && wrote.reason === "error") {
+        tui.add({ kind: "error", text: saveFailedLine(session.id, wrote.error) });
+      }
       if (!result.aborted) {
         tui.add({ kind: "meta", text: `${result.steps} langkah · ${result.usage.total} token · sesi ${session.id}` });
       }
@@ -334,8 +363,14 @@ async function startTuiRepl({ cfg, resume, policy, version, splashDone }) {
     }
   } finally {
     tui.unmount();
-    if (session.messages.length) await saveSession(session).catch(() => {});
-    if (process.stdout.isTTY) console.log(resumeHintLine(session.id));
+    const wrote = await persistSession(session);
+    if (wrote.saved) {
+      if (process.stdout.isTTY) console.log(resumeHintLine(session.id));
+    } else if (wrote.reason === "empty") {
+      if (process.stdout.isTTY) console.log(emptySessionLine(session.id));
+    } else {
+      console.error(saveFailedLine(session.id, wrote.error));
+    }
   }
   return exitCode;
 }
@@ -532,10 +567,16 @@ async function startPlainRepl({ cfg, resume, policy }) {
     if (running) continue;
     await handle(ev.line);
   }
-  if (session.messages.length) await saveSession(session).catch(() => {});
+  const wrote = await persistSession(session);
   // Mode baris-per-baris tidak menggambar blok TUI, jadi tidak ada yang perlu dihapus:
   // riwayat perintah sebelumnya di terminal ini tetap utuh. Cukup beri petunjuk lanjut.
-  if (process.stdout.isTTY) console.log(resumeHintLine(session.id));
+  if (wrote.saved) {
+    if (process.stdout.isTTY) console.log(resumeHintLine(session.id));
+  } else if (wrote.reason === "empty") {
+    if (process.stdout.isTTY) console.log(emptySessionLine(session.id));
+  } else {
+    console.error(saveFailedLine(session.id, wrote.error));
+  }
 }
 
 /**

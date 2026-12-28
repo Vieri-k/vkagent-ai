@@ -49,7 +49,9 @@ export async function findSession(id) {
     };
   }
   return {
-    error: `Sesi "${want}" tidak ditemukan. Lihat daftar: vkagent-cli sessions list`,
+    error:
+      `Sesi "${want}" tidak ditemukan. Lihat daftar: vkagent-cli sessions list ` +
+      "(sesi tanpa percakapan tidak disimpan; jalankan vkagent-cli lalu kirim satu pesan dulu).",
     code: 1,
   };
 }

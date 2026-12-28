@@ -2,6 +2,19 @@
 
 Semua perubahan penting paket `vkagent-cli`.
 
+## [1.2.7] — 2026-12-28
+
+- **Bug: "Sesi <id> tersimpan" padahal sesi tidak bisa dilanjutkan.** Keluar dari TUI/REPL
+  tanpa satu pun percakapan berhasil dicatat (mis. langsung `/exit`, `Ctrl+C`, atau semua gilasan
+  gagal) tetap mencetak baris "Sesi <id> tersimpan"; berkasnya memang tidak pernah ditulis,
+  sehingga `vkagent-cli --session <id> continue` menjawab "tidak ditemukan". Kini baris petunjuk
+  hanya muncul kalau berkas sesi benar-benar tertulis; sesi kosong diumumkan apa adanya
+  ("Sesi <id> kosong (belum ada percakapan), jadi tidak disimpan").
+- Kegagalan menulis berkas sesi (izin, disk penuh, HOME beda) tidak lagi ditelan diam-diam:
+  `run`/`exec`/TUI mencetak `GAGAL menyimpan sesi <id>: <sebab>`.
+- Pesan sesi tidak ditemukan menjelaskan sebabnya: sesi tanpa percakapan tidak disimpan.
+- `src/repl.mjs`: `persistSession()`, `emptySessionLine()`, `saveFailedLine()`.
+
 ## [1.2.6] — 2026-12-28
 
 - **Keluar tanpa menghapus riwayat terminal**: `/exit`, `/quit`, `Ctrl+C`, `Ctrl+D`, dan jalur

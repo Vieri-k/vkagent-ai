@@ -8,7 +8,7 @@ import { buildSplashFrame } from "../src/splash.mjs";
 import { wrapPlain, visWidth, stripAnsi, truncate } from "../src/theme.mjs";
 import { enterScreen, leaveScreen, screenActive, setScreenMode } from "../src/termguard.mjs";
 import { createScreen, screenMode } from "../src/screen.mjs";
-import { resumeHintLine } from "../src/repl.mjs";
+import { resumeHintLine, emptySessionLine, saveFailedLine, persistSession } from "../src/repl.mjs";
 
 let passed = 0;
 function check(name, fn) {
@@ -217,6 +217,39 @@ check("petunjuk lanjut sesi menyebut perintah --session <id> continue", () => {
   const line = resumeHintLine("20261228-1027");
   assert.match(line, /melanjutkan sesi ini/i);
   assert.ok(line.includes("vkagent-cli --session 20261228-1027 continue"));
+});
+
+check("sesi kosong tidak diumumkan 'tersimpan' dan tidak ditulis", async () => {
+  let writes = 0;
+  const res = await persistSession({ id: "20261228-114803-r8ym", messages: [] }, async () => {
+    writes += 1;
+  });
+  assert.equal(res.saved, false);
+  assert.equal(res.reason, "empty");
+  assert.equal(writes, 0, "berkas sesi tidak ditulis");
+  assert.match(emptySessionLine("20261228-114803-r8ym"), /tidak disimpan/i);
+  assert.ok(!/tersimpan\./.test(emptySessionLine("x")), "tidak mengaku tersimpan");
+});
+
+check("gagal tulis sesi dilaporkan, bukan ditelan", async () => {
+  const boom = new Error("EACCES: permission denied");
+  const res = await persistSession({ id: "s1", messages: [{ role: "user", content: "hai" }] }, async () => {
+    throw boom;
+  });
+  assert.equal(res.saved, false);
+  assert.equal(res.reason, "error");
+  assert.equal(res.error, boom);
+  assert.match(saveFailedLine("s1", boom), /GAGAL menyimpan sesi s1: EACCES/);
+});
+
+check("sesi berisi pesan benar-benar ditulis lalu dilaporkan tersimpan", async () => {
+  const written = [];
+  const res = await persistSession({ id: "s2", messages: [{ role: "user", content: "hai" }] }, async (s) => {
+    written.push(s);
+  });
+  assert.equal(res.saved, true);
+  assert.equal(written.length, 1);
+  assert.equal(written[0].id, "s2");
 });
 
 check("layar inline: --keep-screen mempertahankan transcript setelah keluar", () => {

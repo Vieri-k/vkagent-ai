@@ -14,7 +14,7 @@ import { startRepl } from "../src/repl.mjs";
 import { runSplash, splashEnabled } from "../src/splash.mjs";
 import { checkUpdate, clearUpdateCache, downloadTgz, installTgz } from "../src/update.mjs";
 
-const VERSION = "1.2.6";
+const VERSION = "1.2.7";
 
 const HELP = `VK Agent CLI v${VERSION} — coding agent terminal (OpenAI-compatible)
 
@@ -647,14 +647,19 @@ async function cmdRun(rest, flags, { oneShot = false } = {}) {
     onEvent: printer.onEvent,
   });
   if (!flags["no-save"]) {
-    await saveSession({
-      id: session?.id || newSessionId(),
-      workdir: cfg.workdir,
-      model: cfg.model,
-      title: session?.title || prompt.slice(0, 80),
-      createdAt: session?.createdAt || new Date().toISOString(),
-      messages: result.messages,
-    }).catch(() => {});
+    const saveId = session?.id || newSessionId();
+    try {
+      await saveSession({
+        id: saveId,
+        workdir: cfg.workdir,
+        model: cfg.model,
+        title: session?.title || prompt.slice(0, 80),
+        createdAt: session?.createdAt || new Date().toISOString(),
+        messages: result.messages,
+      });
+    } catch (err) {
+      console.error(`GAGAL menyimpan sesi ${saveId}: ${err && err.message ? err.message : err}. Sesi ini tidak bisa dilanjutkan.`);
+    }
   }
   if (printer.json) {
     if (result.aborted) process.exitCode = 130;
