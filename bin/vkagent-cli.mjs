@@ -14,7 +14,7 @@ import { startRepl } from "../src/repl.mjs";
 import { runSplash, splashEnabled } from "../src/splash.mjs";
 import { checkUpdate, clearUpdateCache, downloadTgz, installTgz } from "../src/update.mjs";
 
-const VERSION = "1.2.7";
+const VERSION = "1.2.8";
 
 const HELP = `VK Agent CLI v${VERSION} — coding agent terminal (OpenAI-compatible)
 
@@ -343,21 +343,84 @@ async function cmdUninstall(flags) {
   const npmCmd = "npm uninstall -g vkagent-cli";
   if (purge) {
     console.log("Mencopot paket global: " + npmCmd);
-    try {
-      const execFileP = promisify(execFile);
-      await execFileP("npm", ["uninstall", "-g", "vkagent-cli"], { timeout: 120000 });
-      console.log("OK  paket global vkagent-cli dicopot");
-    } catch (err) {
-      console.error("!   gagal copot paket global: " + err.message);
-      console.error("    Jalankan manual: " + npmCmd);
+    const res = await removeGlobalPackage();
+    if (!res.ok) {
+      reportGlobalRemoveFailure(res.reason, res.detail);
       process.exitCode = 1;
       return;
     }
+    console.log(res.viaSudo ? "OK  paket global vkagent-cli dicopot (lewat sudo)" : "OK  paket global vkagent-cli dicopot");
   } else {
     console.log("Langkah terakhir (paket global):\n  " + npmCmd);
+    console.log("Kalau muncul EACCES (npm global milik root), pakai: sudo " + npmCmd);
     console.log("Atau jalankan sekalian: vkagent-cli uninstall --yes --purge");
   }
   console.log("Selesai. Cek sisa: ls -la " + HOME_DIR + " ; which vkagent-cli");
+}
+
+const execFileP = promisify(execFile);
+
+/** Direktori paket global npm + folder bin-nya (best effort, untuk pesan perbaikan). */
+async function npmGlobalPaths() {
+  const out = {};
+  for (const key of ["root", "prefix"]) {
+    try {
+      const r = await execFileP("npm", [key, "-g"], { timeout: 15000 });
+      out[key] = String(r.stdout || "").trim();
+    } catch {
+      // npm tidak menjawab — biarkan kosong, pesan tetap jalan tanpa path
+    }
+  }
+  out.bin = out.prefix ? path.join(out.prefix, "bin") : "";
+  return out;
+}
+
+function isPermissionError(err) {
+  const text = [err?.code, err?.stderr, err?.stdout, err?.message].filter(Boolean).join(" ");
+  return /EACCES|EPERM|permission denied/i.test(text);
+}
+
+/**
+ * Copot paket global `vkagent-cli`.
+ * Kalau npm global milik root (EACCES saat rename), coba `sudo` saat sesi TTY;
+ * di non-TTY kembalikan alasannya supaya pemanggil bisa mencetak perintah sudo yang tepat.
+ */
+async function removeGlobalPackage() {
+  try {
+    await execFileP("npm", ["uninstall", "-g", "vkagent-cli"], { timeout: 120000 });
+    return { ok: true, viaSudo: false };
+  } catch (err) {
+    const perm = isPermissionError(err);
+    if (perm && process.stdin.isTTY) {
+      console.log("    npm global milik root — mencoba dengan sudo: sudo npm uninstall -g vkagent-cli");
+      try {
+        await execFileP("sudo", ["npm", "uninstall", "-g", "vkagent-cli"], { timeout: 180000 });
+        return { ok: true, viaSudo: true };
+      } catch (err2) {
+        return { ok: false, reason: "EACCES", detail: String(err2.stderr || err2.message || "").trim() };
+      }
+    }
+    if (perm) return { ok: false, reason: "EACCES", detail: String(err.stderr || err.message || "").trim() };
+    return { ok: false, reason: "LAIN", detail: String(err.stderr || err.message || "").trim() };
+  }
+}
+
+async function reportGlobalRemoveFailure(reason, detail) {
+  const first = String(detail || "").split("\n").find((l) => l.trim()) || "npm gagal copot paket global";
+  console.error("!   gagal copot paket global vkagent-cli: " + first.trim());
+  if (reason !== "EACCES") {
+    console.error("    Jalankan manual: npm uninstall -g vkagent-cli");
+    return;
+  }
+  const gp = await npmGlobalPaths();
+  const pkgDir = gp.root ? path.join(gp.root, "vkagent-cli") : "$(npm root -g)/vkagent-cli";
+  const binLink = gp.bin ? path.join(gp.bin, "vkagent-cli") : "$(npm prefix -g)/bin/vkagent-cli";
+  console.error("    Sebab: folder paket global milik root, npm tidak boleh rename tanpa hak admin.");
+  console.error("    Data lokal & token sudah dicabut; yang tersisa hanya paket global. Jalankan salah satu:");
+  console.error("      sudo npm uninstall -g vkagent-cli");
+  console.error("    Kalau sudo pun masih gagal (sisa folder npm), hapus manual lalu cek:");
+  console.error("      sudo rm -rf " + pkgDir + " " + binLink);
+  console.error("      which vkagent-cli   # harus kosong");
 }
 
 async function cmdUpdate(flags) {

@@ -2,6 +2,19 @@
 
 Semua perubahan penting paket `vkagent-cli`.
 
+## [1.2.8] — 2026-12-28
+
+- **`uninstall --purge` tidak lagi mentok di EACCES.** Kalau paket global dipasang sebagai root
+  (`/usr/lib/node_modules/vkagent-cli`), `npm uninstall -g` gagal saat rename karena butuh hak admin,
+  dan pesan lama hanya menyuruh mengulang perintah yang sama.
+  Kini: bila `npm` menolak dengan EACCES/EPERM dan sesi TTY, CLI mencoba `sudo npm uninstall -g vkagent-cli`;
+  di non-TTY pesan menyebut sebabnya + perintah tepat: `sudo npm uninstall -g vkagent-cli`, plus
+  fallback `sudo rm -rf <npm root -g>/vkagent-cli <npm prefix -g>/bin/vkagent-cli` lalu `which vkagent-cli`.
+- Tanpa `--purge`, langkah terakhir juga mengingatkan varian `sudo` bila npm global milik root.
+- `bin/vkagent-cli.mjs`: `removeGlobalPackage()`, `reportGlobalRemoveFailure()`, `npmGlobalPaths()`, `isPermissionError()`.
+- Uji baru di `test/run.mjs`: npm palsu ber-EACCES -> exit 1, pesan memuat `sudo npm uninstall -g vkagent-cli`
+  dan path hapus manual.
+
 ## [1.2.7] — 2026-12-28
 
 - **Bug: "Sesi <id> tersimpan" padahal sesi tidak bisa dilanjutkan.** Keluar dari TUI/REPL

@@ -273,6 +273,31 @@ await assert.rejects(fs.access(cfgPath), "config harus terhapus setelah uninstal
 await assert.rejects(fs.access(path.join(home, "sessions")), "folder sesi harus terhapus setelah uninstall");
 console.log("OK  uninstall: tanpa --yes ditolak (2), --keep-data cabut token saja, --yes hapus config + sesi");
 
+// 9b) uninstall --purge saat npm global milik root (EACCES): pesan harus menunjuk sudo + hapus manual
+const fakeBin = path.join(tmp, "fake-bin");
+await fs.mkdir(fakeBin, { recursive: true });
+await fs.writeFile(
+  path.join(fakeBin, "npm"),
+  [
+    "#!/bin/sh",
+    'if [ "$1" = "root" ]; then echo /usr/lib/node_modules; exit 0; fi',
+    'if [ "$1" = "prefix" ]; then echo /usr; exit 0; fi',
+    'echo "npm error code EACCES" >&2',
+    'echo "npm error syscall rename" >&2',
+    'echo "npm error Error: EACCES: permission denied, rename /usr/lib/node_modules/vkagent-cli" >&2',
+    "exit 1",
+  ].join("\n") + "\n",
+  { mode: 0o755 }
+);
+const unPerm = await cli(["uninstall", "--yes", "--purge"], { env: { ...env, PATH: fakeBin + ":" + process.env.PATH } }).then(
+  (r) => ({ code: 0, out: r.stdout + r.stderr }),
+  (e) => ({ code: e.code, out: String(e.stdout || "") + String(e.stderr || "") })
+);
+assert.equal(unPerm.code, 1, "purge gagal karena EACCES harus keluar 1");
+assert.match(unPerm.out, /sudo npm uninstall -g vkagent-cli/, "pesan harus menyarankan sudo npm uninstall");
+assert.match(unPerm.out, /sudo rm -rf \/usr\/lib\/node_modules\/vkagent-cli/, "pesan harus memberi path hapus manual");
+console.log("OK  uninstall --purge EACCES: pesan menunjuk sudo npm uninstall + hapus manual (exit 1)");
+
 console.log(`\nSEMUA UJI LULUS (${upstreamCalls} panggilan upstream)`);
 upstream.close();
 authStub.close();
