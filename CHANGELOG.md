@@ -2,6 +2,29 @@
 
 Semua perubahan penting paket `vkagent-cli`.
 
+## [1.2.10] — 2026-12-28
+
+- **Bug: sesi yang dicabut di web masih bisa dipakai masuk CLI.** `vkagent-cli` dulu hanya
+  memeriksa `cliToken` di `~/.vkagent-cli/config.json` (masa berlaku lokal), tidak pernah
+  menanyakan ke server, jadi setelah perangkat dicabut dari halaman "API Key perangkat"
+  (`vkagent-cli@VM-...` berstatus DICABUT) CLI di VM tetap masuk TUI tanpa login ulang.
+- Kini token diverifikasi ke `GET /api/auth/me` (fungsi baru `checkSession()` di `src/auth.mjs`):
+  - sebelum masuk TUI/REPL (`vkagent-cli`, `continue`, `--session ... continue`) dan sebelum
+    `run`/`exec` (`requireReady`/`ensureInteractiveLogin`);
+  - sebelum tiap giliran di REPL (TUI & mode plain) lewat `revokedDuringSession()` — jadi sesi yang
+    dicabut saat TUI masih terbuka langsung ditolak pada pesan berikutnya.
+- Kalau server menjawab 401/403: token lokal (`cliToken`, `cliTokenExpiresAt`, `account`, dan `cred`
+  bila sama dengan token akun) dihapus, CLI keluar dengan pesan
+  "Sesi di perangkat ini sudah dicabut di web... silakan login ulang: vkagent-cli login".
+  Di TTY alur `vkagent-cli` langsung menampilkan layar login lagi.
+- `whoami` juga membersihkan token lokal saat ditolak server.
+- Server tak terjangkau (offline) tidak mengunci CLI: muncul peringatan
+  `Peringatan: sesi belum bisa diverifikasi...` lalu tetap jalan dengan token lokal.
+- `bin/vkagent-cli.mjs`: `sessionRevokedLine()`, `forgetLocalSession()`, `verifyAccountSession()`;
+  `src/repl.mjs`: `revokedDuringSession()`; `src/auth.mjs`: `checkSession()`.
+- Uji baru di `test/login.mjs`: token dicabut -> `run` diblokir + token lokal bersih; token dicabut
+  saat REPL berjalan -> giliran ditolak; server mati -> tetap jalan dengan peringatan.
+
 ## [1.2.9] — 2026-12-28
 
 - **Alur login jadi in-terminal (tanpa `vkagent-cli login` manual).** Setelah install, cukup jalankan

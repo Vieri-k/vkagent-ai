@@ -75,6 +75,31 @@ export async function fetchCliConfig({ siteUrl, token, timeoutMs = 10000 }) {
   };
 }
 
+/**
+ * Cek apakah token akun masih diterima server. Sesi di perangkat bisa dicabut dari halaman
+ * web (Perangkat/CLI yang login) kapan saja, jadi token lokal tidak cukup dipercaya.
+ * Hasil: { ok: true, user } | { ok: true, offline: true, error } | { ok: false, revoked: true, reason }.
+ * Server tak terjangkau dianggap offline (CLI tetap jalan dengan token lokal);
+ * penolakan 401/403 dianggap dicabut sehingga pengguna wajib login ulang.
+ */
+export async function checkSession({ siteUrl, token, timeoutMs = 8000 } = {}) {
+  const base = siteBase(siteUrl);
+  if (!base || !token) return { ok: false, revoked: true, reason: "belum login" };
+  let status = 0;
+  let data = {};
+  try {
+    ({ status, data } = await requestJson(`${base}/api/auth/me`, { token, timeoutMs }));
+  } catch (err) {
+    return { ok: true, offline: true, error: err.message };
+  }
+  if (status === 401 || status === 403) {
+    return { ok: false, revoked: true, reason: data.error || "Sesi sudah diakhiri di web" };
+  }
+  if (data && data.ok === true) return { ok: true, user: data.user, auth: data.auth || {} };
+  if (status >= 500) return { ok: true, offline: true, error: data.error || `HTTP ${status}` };
+  return { ok: false, revoked: true, reason: data.error || `HTTP ${status}` };
+}
+
 export async function revokeToken({ siteUrl, token }) {
   const base = siteBase(siteUrl);
   if (!base || !token) return { ok: false, reason: "tidak ada token" };

@@ -1,9 +1,29 @@
 import readline from "node:readline";
 import { runAgent } from "./agent.mjs";
+import { checkSession } from "./auth.mjs";
+import { saveConfig } from "./config.mjs";
 import { cleanHistory, latestSession, newSessionId, saveSession } from "./session.mjs";
 import { SLASH_COMMANDS, Tui, labelForTool } from "./tui.mjs";
 import { plainLine } from "./theme.mjs";
 import { rawRestore } from "./screen.mjs";
+
+/**
+ * Token bisa dicabut dari halaman web saat sesi TUI masih terbuka. Cek ke server sebelum
+ * giliran dikirim: kalau sudah ditolak, hapus token lokal dan minta login ulang.
+ * @returns {Promise<string|null>} alasan pencabutan, atau null bila sesi masih sah.
+ */
+export async function revokedDuringSession(cfg, check = checkSession) {
+  const res = await check({ siteUrl: cfg.siteUrl, token: cfg.cliToken });
+  if (res.ok) return null;
+  const patch = { cliToken: "", cliTokenExpiresAt: "", account: "" };
+  if (cfg.cred === cfg.cliToken) patch.cred = "";
+  await saveConfig(patch).catch(() => {});
+  cfg.cliToken = "";
+  cfg.cliTokenExpiresAt = "";
+  cfg.account = "";
+  if (patch.cred === "") cfg.cred = "";
+  return res.reason || "sesi diakhiri di web";
+}
 
 /** Baris petunjuk setelah keluar: cara melanjutkan sesi yang sama. */
 export function resumeHintLine(sessionId) {
@@ -239,7 +259,18 @@ async function startTuiRepl({ cfg, resume, policy, version, splashDone }) {
     return false;
   };
 
+  let kickedOut = false;
+
   const runTurn = async (text) => {
+    const revoked = await revokedDuringSession(cfg);
+    if (revoked) {
+      tui.add({
+        kind: "error",
+        text: `Sesi di perangkat ini sudah dicabut di web (${revoked}). Token lokal dihapus — jalankan vkagent-cli untuk login ulang.`,
+      });
+      kickedOut = true;
+      return;
+    }
     const controller = new AbortController();
     tui.onCancel = () => controller.abort();
     tui.setBusy(true, "berpikir");
@@ -360,6 +391,10 @@ async function startTuiRepl({ cfg, resume, policy, version, splashDone }) {
       }
       tui.add({ kind: "user", text });
       await runTurn(text);
+      if (kickedOut) {
+        exitCode = 1;
+        break;
+      }
     }
   } finally {
     tui.unmount();
@@ -483,6 +518,14 @@ async function startPlainRepl({ cfg, resume, policy }) {
     }
     if (text.startsWith("/")) {
       console.log("Perintah tidak dikenal. Ketik / untuk daftar perintah.");
+      return;
+    }
+
+    const revoked = await revokedDuringSession(cfg);
+    if (revoked) {
+      console.error(`Sesi di perangkat ini sudah dicabut di web (${revoked}). Token lokal dihapus, jalankan: vkagent-cli login`);
+      process.exitCode = 1;
+      rl.close();
       return;
     }
 

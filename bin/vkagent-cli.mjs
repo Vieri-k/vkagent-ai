@@ -5,7 +5,7 @@ import readline from "node:readline/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { CONFIG_FILE, FIELDS, HOME_DIR, SECRET_FIELDS, SESSION_DIR, loadConfig, loggedIn, publicConfig, ready, saveConfig } from "../src/config.mjs";
-import { deviceLogin, fetchCliConfig, fetchMe, revokeToken } from "../src/auth.mjs";
+import { checkSession, deviceLogin, fetchCliConfig, fetchMe, revokeToken } from "../src/auth.mjs";
 import { runAgent } from "../src/agent.mjs";
 import { chatCompletion } from "../src/llm.mjs";
 import { TOOLS } from "../src/tools.mjs";
@@ -15,7 +15,7 @@ import { runSplash, splashEnabled } from "../src/splash.mjs";
 import { loginScreenEnabled, startLoginView } from "../src/loginscreen.mjs";
 import { checkUpdate, clearUpdateCache, downloadTgz, installTgz } from "../src/update.mjs";
 
-const VERSION = "1.2.9";
+const VERSION = "1.2.10";
 
 const HELP = `VK Agent CLI v${VERSION} — coding agent terminal (OpenAI-compatible)
 
@@ -94,6 +94,42 @@ function requireLogin(cfg) {
   return false;
 }
 
+function sessionRevokedLine(reason) {
+  return (
+    `Sesi di perangkat ini sudah dicabut di web${reason ? ` (${reason})` : ""}. ` +
+    "Token lokal dihapus, silakan login ulang: vkagent-cli login"
+  );
+}
+
+/** Hapus token lokal setelah server menolaknya, supaya CLI tidak bisa masuk lagi tanpa login. */
+async function forgetLocalSession(cfg) {
+  const patch = { cliToken: "", cliTokenExpiresAt: "", account: "" };
+  if (cfg.cred === cfg.cliToken) patch.cred = "";
+  await saveConfig(patch).catch(() => {});
+  cfg.cliToken = "";
+  cfg.cliTokenExpiresAt = "";
+  cfg.account = "";
+  if (patch.cred === "") cfg.cred = "";
+}
+
+/**
+ * Verifikasi token lokal ke server sebelum CLI dipakai. Token yang sudah dicabut di web
+ * (halaman Perangkat/CLI yang login) langsung dibersihkan dan CLI wajib login ulang.
+ */
+async function verifyAccountSession(cfg, { warnOffline = true } = {}) {
+  const check = await checkSession({ siteUrl: cfg.siteUrl, token: cfg.cliToken });
+  if (check.ok) {
+    if (check.offline && warnOffline) {
+      console.error(`Peringatan: sesi belum bisa diverifikasi ke ${cfg.siteUrl} (${check.error}). Lanjut dengan token lokal.`);
+    }
+    return { ok: true, offline: Boolean(check.offline) };
+  }
+  await forgetLocalSession(cfg);
+  console.error(sessionRevokedLine(check.reason));
+  process.exitCode = 1;
+  return { ok: false, reason: check.reason };
+}
+
 /**
  * Tarik baseUrl + daftar model dari panel model web VK Agent (Configuration > Model)
  * memakai token login. Hasilnya disimpan ke config.json dan mengubah cfg di tempat.
@@ -147,6 +183,7 @@ async function runBootSplash(cfg, flags, { resume = false } = {}) {
 
 async function requireReady(cfg) {
   if (!requireLogin(cfg)) return false;
+  if (!(await verifyAccountSession(cfg)).ok) return false;
   if (ready(cfg)) return true;
   // belum lengkap: coba tarik pengaturan model dari web sebelum menyerah
   const sync = await syncModelConfig(cfg);
@@ -273,7 +310,23 @@ async function performLogin(flags) {
  */
 async function ensureInteractiveLogin(cfg, flags, { splashOpts = {} } = {}) {
   let splashed = false;
-  if (loggedIn(cfg) && ready(cfg)) return { ok: true, cfg, splashed };
+  if (loggedIn(cfg) && ready(cfg)) {
+    // Token bisa dicabut dari halaman web kapan saja: cek ke server dulu sebelum masuk TUI.
+    const check = await checkSession({ siteUrl: cfg.siteUrl, token: cfg.cliToken });
+    if (check.ok) {
+      if (check.offline) {
+        console.error(`Peringatan: sesi belum bisa diverifikasi ke ${cfg.siteUrl} (${check.error}). Lanjut dengan token lokal.`);
+      }
+      return { ok: true, cfg, splashed };
+    }
+    await forgetLocalSession(cfg);
+    console.error(sessionRevokedLine(check.reason));
+    if (!process.stdin.isTTY) {
+      process.exitCode = 1;
+      return { ok: false, cfg, splashed };
+    }
+    // TTY: lanjut ke layar login di bawah supaya pengguna diminta login ulang.
+  }
 
   if (!loggedIn(cfg)) {
     if (!process.stdin.isTTY) {
@@ -324,6 +377,7 @@ async function cmdWhoami() {
   if (!requireLogin(cfg)) return;
   const me = await fetchMe({ siteUrl: cfg.siteUrl, token: cfg.cliToken });
   if (!me.ok) {
+    await forgetLocalSession(cfg);
     console.error(`Token tidak valid: ${me.reason}. Jalankan: vkagent-cli login`);
     process.exitCode = 1;
     return;

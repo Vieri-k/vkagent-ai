@@ -5,7 +5,7 @@
  * Jalankan: node test/login.mjs
  */
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import http from "node:http";
 import os from "node:os";
@@ -35,6 +35,8 @@ const devices = new Map();
 let approvedMode = "approve";
 let revokeCalls = 0;
 let meCalls = 0;
+// /api/auth/me menolak (401) mulai panggilan ke-N: meniru sesi dicabut dari web.
+let meRevokedFrom = Infinity;
 const site = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://127.0.0.1");
   const json = (status, obj) => {
@@ -79,6 +81,7 @@ const site = http.createServer(async (req, res) => {
     meCalls += 1;
     const h = String(req.headers.authorization || "");
     if (!h.startsWith("Bearer vk_live_")) return json(401, { ok: false, error: "Belum login" });
+    if (meCalls >= meRevokedFrom) return json(401, { ok: false, error: "Sesi sudah dicabut di web" });
     return json(200, {
       ok: true,
       user: { id: 7, username: "tirta", email: "tirta@contoh.id", displayName: "Tirta Purnomo", role: "member" },
@@ -98,13 +101,25 @@ const env = { ...process.env, VKAGENT_CLI_HOME: home, VKAGENT_CLI_CONFIG: cfgPat
 delete env.VKAGENT_CLI_TOKEN;
 delete env.VKAGENT_CLI_CRED;
 
-async function cli(args) {
+async function cli(args, extraEnv = {}) {
   try {
-    const { stdout, stderr } = await execFileP(process.execPath, [bin, ...args], { env, cwd: tmp });
+    const { stdout, stderr } = await execFileP(process.execPath, [bin, ...args], { env: { ...env, ...extraEnv }, cwd: tmp });
     return { code: 0, stdout, stderr };
   } catch (e) {
     return { code: e.code ?? 1, stdout: e.stdout || "", stderr: e.stderr || "" };
   }
+}
+
+function cliWithInput(args, input, extraEnv = {}) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [bin, ...args], { env: { ...env, ...extraEnv }, cwd: tmp });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (d) => { stdout += d; });
+    child.stderr.on("data", (d) => { stderr += d; });
+    child.on("close", (code) => resolve({ code: code ?? 1, stdout, stderr }));
+    child.stdin.end(input);
+  });
 }
 
 let passed = 0;
@@ -154,6 +169,46 @@ ok("doctor: status login OK + config masking");
 r = await cli(["run", "halo", "--no-save"]);
 assert.ok(!/belum login/.test(r.stderr), "run tidak boleh diblokir login lagi");
 ok("run: lolos gerbang login");
+
+// 5b) sesi dicabut dari web -> CLI tidak bisa masuk lagi, token lokal dibersihkan
+meRevokedFrom = meCalls + 1;
+r = await cli(["run", "halo", "--no-save"]);
+assert.equal(r.code, 1, "run harus ditolak setelah token dicabut");
+assert.match(r.stderr, /dicabut di web/i);
+assert.match(r.stderr, /vkagent-cli login/);
+const revokedCfg = JSON.parse(await fs.readFile(cfgPath, "utf8"));
+assert.equal(revokedCfg.cliToken, "", "token lokal dihapus setelah dicabut di web");
+assert.equal(revokedCfg.cred, "", "kredensial gateway ikut dibersihkan");
+r = await cli(["run", "halo", "--no-save"]);
+assert.equal(r.code, 1);
+assert.match(r.stderr, /belum login/, "setelah dicabut, CLI minta login ulang");
+ok("token dicabut di web: run diblokir + token lokal dibersihkan");
+
+// 5c) sesi dicabut saat REPL masih terbuka -> giliran berikutnya ditolak, token dihapus
+meRevokedFrom = Infinity;
+r = await cli(["login", "--site", SITE, "--base-url", "https://gateway.contoh/v1", "--model", "mock-1", "--no-repl"]);
+assert.equal(r.code, 0, r.stderr);
+// cek awal (1 panggilan) lolos, lalu token dicabut sebelum giliran dikirim
+r = await (async () => {
+  const startCalls = meCalls;
+  meRevokedFrom = startCalls + 2; // cek awal OK, cek giliran ditolak
+  const out = await cliWithInput(["repl"], "halo\n", { VKAGENT_CLI_PLAIN: "1" });
+  meRevokedFrom = Infinity;
+  return out;
+})();
+assert.equal(r.code, 1, "repl harus berhenti dengan exit 1 setelah token dicabut");
+assert.match(r.stderr, /dicabut di web/i);
+const afterRepl = JSON.parse(await fs.readFile(cfgPath, "utf8"));
+assert.equal(afterRepl.cliToken, "", "token lokal dihapus setelah sesi dicabut di tengah jalan");
+ok("token dicabut saat REPL jalan: giliran berikutnya ditolak + token dihapus");
+
+// 5d) server tak terjangkau: sesi tetap jalan dengan token lokal (bukan dikunci saat offline)
+r = await cli(["login", "--site", SITE, "--base-url", "https://gateway.contoh/v1", "--model", "mock-1", "--no-repl"]);
+assert.equal(r.code, 0, r.stderr);
+r = await cli(["run", "halo", "--no-save"], { VKAGENT_CLI_SITE: "http://127.0.0.1:1" });
+assert.match(r.stderr, /Peringatan: sesi belum bisa diverifikasi/);
+assert.ok(!/belum login/.test(r.stderr), "offline tidak boleh dianggap dicabut");
+ok("server tak terjangkau: CLI tetap jalan dengan token lokal + peringatan");
 
 // 6) logout mencabut token
 const before = revokeCalls;
