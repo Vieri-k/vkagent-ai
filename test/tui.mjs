@@ -195,6 +195,33 @@ check("layar inline: clear menghapus blok dan mengembalikan kursor ke atas", () 
   assert.equal(screen.drawnLines, 0);
 });
 
+check("layar inline: stop() membersihkan layar + scrollback supaya tidak ada bekas TUI", () => {
+  const written = [];
+  const fakeOut = { write: (s) => written.push(s) };
+  const screen = createScreen(fakeOut, "inline", { clearOnExit: true });
+  screen.start();
+  screen.draw(["transcript vkagent"]);
+  written.length = 0;
+  screen.stop();
+  const out = written.join("");
+  assert.ok(out.includes("\x1b[2J"), "layar dibersihkan");
+  assert.ok(out.includes("\x1b[3J"), "scrollback dibersihkan");
+  assert.ok(!out.includes("\x1b[?1049h"), "tetap tanpa alternate screen");
+});
+
+check("layar inline: --keep-screen mempertahankan transcript setelah keluar", () => {
+  const written = [];
+  const fakeOut = { write: (s) => written.push(s) };
+  const screen = createScreen(fakeOut, "inline", { clearOnExit: false });
+  screen.start();
+  screen.draw(["transcript vkagent"]);
+  written.length = 0;
+  screen.stop();
+  const out = written.join("");
+  assert.ok(!out.includes("\x1b[2J"), "transcript tidak dihapus");
+  assert.ok(out.includes("\x1b[?25h"), "kursor dikembalikan");
+});
+
 check("klik mouse & focus event tidak mengetik ke kotak input", () => {
   const keys = parseKeys("\x1b[<0;12;5M\x1b[<0;12;5m\x1b[I\x1b[Oab");
   assert.deepEqual(

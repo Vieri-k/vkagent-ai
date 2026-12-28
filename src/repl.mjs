@@ -3,7 +3,7 @@ import { runAgent } from "./agent.mjs";
 import { cleanHistory, latestSession, newSessionId, saveSession } from "./session.mjs";
 import { SLASH_COMMANDS, Tui, labelForTool } from "./tui.mjs";
 import { plainLine } from "./theme.mjs";
-import { rawRestore } from "./screen.mjs";
+import { clearOnExit, rawRestore } from "./screen.mjs";
 
 const HELP = `Perintah dalam REPL:
   /help              tampilkan bantuan ini
@@ -328,9 +328,10 @@ async function startTuiRepl({ cfg, resume, policy, version, splashDone }) {
       await runTurn(text);
     }
   } finally {
+    const keepScreen = !clearOnExit() || tui.altScreen;
     tui.unmount();
     if (session.messages.length) await saveSession(session).catch(() => {});
-    console.log(`Sesi ${session.id} tersimpan · sampai jumpa.`);
+    if (keepScreen) console.log(`Sesi ${session.id} tersimpan · sampai jumpa.`);
   }
   return exitCode;
 }
@@ -528,6 +529,7 @@ async function startPlainRepl({ cfg, resume, policy }) {
     await handle(ev.line);
   }
   if (session.messages.length) await saveSession(session).catch(() => {});
+  if (process.stdout.isTTY && clearOnExit()) process.stdout.write("\x1b[0m\x1b[2J\x1b[3J\x1b[H");
 }
 
 /**

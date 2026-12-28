@@ -2,6 +2,18 @@
 
 Semua perubahan penting paket `vkagent-cli`.
 
+## [1.2.5] — 2026-12-28
+
+- **Terminal bersih setelah `/exit`**: keluar dari CLI (lewat `/exit`, `/quit`, `Ctrl+C`,
+  `Ctrl+D`, maupun jalur error) menghapus layar TUI sekaligus scrollback-nya
+  (`ESC[2J ESC[3J ESC[H`), jadi tidak ada bekas baris vkagent-cli yang tertinggal —
+  yang terlihat hanya terminal asal dengan prompt lagi. Baris perpisahan
+  "Sesi … tersimpan" tidak lagi dicetak supaya layar benar-benar bersih.
+- Berlaku di mode TUI inline dan mode `--plain` (saat stdout TTY). Mode `--alt-screen`
+  memang sudah mengembalikan isi terminal sebelumnya.
+- Flag baru `--keep-screen` (atau env `VKAGENT_CLI_KEEP_SCREEN=1`) untuk mempertahankan
+  transcript di layar seperti perilaku lama.
+
 ## [1.2.4] — 2026-12-27
 
 - **Lanjutkan sesi tertentu setelah logout**: `vkagent-cli --session <id> continue` membuka

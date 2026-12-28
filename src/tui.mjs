@@ -5,7 +5,7 @@
  */
 import { C, colorEnabled, paint, truncate, visWidth, wrapPlain } from "./theme.mjs";
 import { installTermGuard } from "./termguard.mjs";
-import { createScreen, screenMode } from "./screen.mjs";
+import { clearOnExit, createScreen, screenMode } from "./screen.mjs";
 
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const PLACEHOLDER = 'Try "check disk & memory" or "start a new project" · /help for commands';
@@ -367,7 +367,7 @@ export class Tui {
       this.draw();
     };
     this.disposeGuard = null;
-    this.screen = createScreen(process.stdout, screenMode());
+    this.screen = createScreen(process.stdout, screenMode(), { clearOnExit: clearOnExit() });
   }
 
   get altScreen() {

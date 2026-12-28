@@ -14,11 +14,18 @@ export function screenMode({ flags = {}, env = process.env } = {}) {
   return "inline";
 }
 
+/** Layar dibersihkan saat keluar supaya tidak ada bekas TUI di terminal. `--keep-screen` mematikannya. */
+export function clearOnExit({ env = process.env } = {}) {
+  return env.VKAGENT_CLI_KEEP_SCREEN !== "1";
+}
+
 /**
  * @param {NodeJS.WriteStream|{write:(s:string)=>void}} out
  * @param {"inline"|"alt"} mode
+ * @param {{clearOnExit?: boolean}} [opts]
  */
-export function createScreen(out = process.stdout, mode = screenMode()) {
+export function createScreen(out = process.stdout, mode = screenMode(), opts = {}) {
+  const wipeOnExit = opts.clearOnExit !== false;
   let drawn = 0;
   let started = false;
 
@@ -93,9 +100,13 @@ export function createScreen(out = process.stdout, mode = screenMode()) {
 
     stop() {
       if (mode === "alt") {
+        // Keluar dari layar alternatif otomatis mengembalikan isi terminal sebelumnya.
         write("\x1b[0m\x1b[?25h\x1b[2J\x1b[H\x1b[?1049l");
+      } else if (wipeOnExit) {
+        // Bersihkan layar + scrollback: setelah keluar hanya terminal asal yang terlihat.
+        write("\x1b[0m\x1b[?25h\x1b[2J\x1b[3J\x1b[H");
       } else {
-        // Di mode inline isi transcript tetap terlihat di layar; hanya kursor dikembalikan.
+        // --keep-screen: isi transcript tetap terlihat di layar; hanya kursor dikembalikan.
         write(`\x1b[0m\x1b[?25h`);
         if (drawn) write(`\x1b[${Math.max(0, drawn - 1)}B\r\n`);
       }

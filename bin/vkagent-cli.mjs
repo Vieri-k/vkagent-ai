@@ -14,7 +14,7 @@ import { startRepl } from "../src/repl.mjs";
 import { runSplash, splashEnabled } from "../src/splash.mjs";
 import { checkUpdate, clearUpdateCache, downloadTgz, installTgz } from "../src/update.mjs";
 
-const VERSION = "1.2.4";
+const VERSION = "1.2.5";
 
 const HELP = `VK Agent CLI v${VERSION} — coding agent terminal (OpenAI-compatible)
 
@@ -47,6 +47,7 @@ Flag umum: --session <id> --continue --workdir <dir> --model <nama> --max-steps 
             --no-splash (langsung buka terminal tanpa loading screen)
             --plain (tanpa TUI — mode baris-per-baris, sama dengan VKAGENT_CLI_PLAIN=1)
             --alt-screen (TUI di layar alternatif; bawaan: digambar di layar utama)
+            --keep-screen (biarkan isi transcript tetap di layar setelah /exit)
 Field config: ${FIELDS.join(", ")}
 Config file : ${CONFIG_FILE} (mode 600)
 Env         : VKAGENT_CLI_BASE_URL, VKAGENT_CLI_CRED, VKAGENT_CLI_MODEL, VKAGENT_CLI_WORKDIR,
@@ -753,6 +754,7 @@ function cmdSchema() {
 const { flags, rest } = parseArgs(process.argv.slice(2));
 if (flags.plain === true) process.env.VKAGENT_CLI_PLAIN = "1";
 if (flags["alt-screen"] === true) process.env.VKAGENT_CLI_ALT_SCREEN = "1";
+if (flags["keep-screen"] === true) process.env.VKAGENT_CLI_KEEP_SCREEN = "1";
 const cmd = flags.version ? "version" : rest.shift() || (process.stdin.isTTY ? "repl" : "exec");
 
 // Cek versi terbaru di latar belakang (cache harian, maks 1 request/hari) — tidak menahan perintah.
