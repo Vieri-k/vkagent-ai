@@ -3,7 +3,12 @@ import { runAgent } from "./agent.mjs";
 import { cleanHistory, latestSession, newSessionId, saveSession } from "./session.mjs";
 import { SLASH_COMMANDS, Tui, labelForTool } from "./tui.mjs";
 import { plainLine } from "./theme.mjs";
-import { clearOnExit, rawRestore } from "./screen.mjs";
+import { rawRestore } from "./screen.mjs";
+
+/** Baris petunjuk setelah keluar: cara melanjutkan sesi yang sama. */
+export function resumeHintLine(sessionId) {
+  return `Sesi ${sessionId} tersimpan. Untuk melanjutkan sesi ini, jalankan: vkagent-cli --session ${sessionId} continue`;
+}
 
 const HELP = `Perintah dalam REPL:
   /help              tampilkan bantuan ini
@@ -328,10 +333,9 @@ async function startTuiRepl({ cfg, resume, policy, version, splashDone }) {
       await runTurn(text);
     }
   } finally {
-    const keepScreen = !clearOnExit() || tui.altScreen;
     tui.unmount();
     if (session.messages.length) await saveSession(session).catch(() => {});
-    if (keepScreen) console.log(`Sesi ${session.id} tersimpan · sampai jumpa.`);
+    if (process.stdout.isTTY) console.log(resumeHintLine(session.id));
   }
   return exitCode;
 }
@@ -529,7 +533,9 @@ async function startPlainRepl({ cfg, resume, policy }) {
     await handle(ev.line);
   }
   if (session.messages.length) await saveSession(session).catch(() => {});
-  if (process.stdout.isTTY && clearOnExit()) process.stdout.write("\x1b[0m\x1b[2J\x1b[3J\x1b[H");
+  // Mode baris-per-baris tidak menggambar blok TUI, jadi tidak ada yang perlu dihapus:
+  // riwayat perintah sebelumnya di terminal ini tetap utuh. Cukup beri petunjuk lanjut.
+  if (process.stdout.isTTY) console.log(resumeHintLine(session.id));
 }
 
 /**

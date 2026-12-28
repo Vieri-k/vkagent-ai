@@ -179,7 +179,12 @@ Untuk produksi (domain `.id` / `.com`) timpa lewat flag atau env: `--site <url>`
 | `vkagent-cli version` / `help` | info |
 
 Flag umum: `--session <id>`, `--continue`, `--workdir <dir>`, `--model <nama>`, `--max-steps <n>`,
-`--ask`, `--yes`, `--json`, `--quiet`, `--verbose`, `--no-save`.
+`--ask`, `--yes`, `--json`, `--quiet`, `--verbose`, `--no-save`, `--keep-screen`.
+
+Saat keluar (`/exit`, `/quit`, `Ctrl+C`, `Ctrl+D`) hanya blok tampilan vkagent-cli yang dihapus
+di tempatnya: layar dan riwayat perintah sebelumnya di terminal itu tetap terlihat, lalu muncul
+baris petunjuk `vkagent-cli --session <id> continue` untuk melanjutkan sesi yang sama.
+Pakai `--keep-screen` kalau transcript-nya mau dibiarkan tampil.
 
 ## Format NDJSON (`exec --json`)
 

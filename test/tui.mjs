@@ -8,6 +8,7 @@ import { buildSplashFrame } from "../src/splash.mjs";
 import { wrapPlain, visWidth, stripAnsi, truncate } from "../src/theme.mjs";
 import { enterScreen, leaveScreen, screenActive, setScreenMode } from "../src/termguard.mjs";
 import { createScreen, screenMode } from "../src/screen.mjs";
+import { resumeHintLine } from "../src/repl.mjs";
 
 let passed = 0;
 function check(name, fn) {
@@ -195,18 +196,27 @@ check("layar inline: clear menghapus blok dan mengembalikan kursor ke atas", () 
   assert.equal(screen.drawnLines, 0);
 });
 
-check("layar inline: stop() membersihkan layar + scrollback supaya tidak ada bekas TUI", () => {
+check("layar inline: stop() menghapus hanya blok TUI, layar & riwayat terminal tetap utuh", () => {
   const written = [];
   const fakeOut = { write: (s) => written.push(s) };
   const screen = createScreen(fakeOut, "inline", { clearOnExit: true });
   screen.start();
-  screen.draw(["transcript vkagent"]);
+  screen.draw(["transcript vkagent", "baris dua"]);
   written.length = 0;
   screen.stop();
   const out = written.join("");
-  assert.ok(out.includes("\x1b[2J"), "layar dibersihkan");
-  assert.ok(out.includes("\x1b[3J"), "scrollback dibersihkan");
+  assert.ok(!out.includes("\x1b[2J"), "tidak menghapus seluruh layar (riwayat terminal tetap terlihat)");
+  assert.ok(!out.includes("\x1b[3J"), "scrollback tidak dihapus");
   assert.ok(!out.includes("\x1b[?1049h"), "tetap tanpa alternate screen");
+  assert.equal((out.match(/\x1b\[2K/g) || []).length, 2, "2 baris blok TUI dihapus di tempat");
+  assert.ok(out.includes("\x1b[1A"), "kursor naik ke baris atas blok");
+  assert.ok(out.includes("\x1b[?25h"), "kursor ditampilkan lagi");
+});
+
+check("petunjuk lanjut sesi menyebut perintah --session <id> continue", () => {
+  const line = resumeHintLine("20261228-1027");
+  assert.match(line, /melanjutkan sesi ini/i);
+  assert.ok(line.includes("vkagent-cli --session 20261228-1027 continue"));
 });
 
 check("layar inline: --keep-screen mempertahankan transcript setelah keluar", () => {

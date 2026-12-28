@@ -2,6 +2,18 @@
 
 Semua perubahan penting paket `vkagent-cli`.
 
+## [1.2.6] — 2026-12-28
+
+- **Keluar tanpa menghapus riwayat terminal**: `/exit`, `/quit`, `Ctrl+C`, `Ctrl+D`, dan jalur
+  error kini hanya menghapus blok tampilan vkagent-cli di tempatnya (barisnya dikosongkan satu
+  per satu). Perintah-perintah yang sudah dijalankan sebelumnya di terminal server tetap terlihat
+  — tidak ada lagi `ESC[2J` / `ESC[3J` seperti mode `clear`.
+- Setelah keluar muncul satu baris petunjuk:
+  `Sesi <id> tersimpan. Untuk melanjutkan sesi ini, jalankan: vkagent-cli --session <id> continue`
+  (sebelumnya baris perpisahan dihapus total di v1.2.5).
+- Mode `--plain` di TTY tidak lagi menghapus layar; petunjuk lanjut sesi juga dicetak.
+- `--keep-screen` / `VKAGENT_CLI_KEEP_SCREEN=1` tetap ada untuk membiarkan transcript tampil.
+
 ## [1.2.5] — 2026-12-28
 
 - **Terminal bersih setelah `/exit`**: keluar dari CLI (lewat `/exit`, `/quit`, `Ctrl+C`,

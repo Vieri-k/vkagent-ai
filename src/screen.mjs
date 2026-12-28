@@ -14,7 +14,10 @@ export function screenMode({ flags = {}, env = process.env } = {}) {
   return "inline";
 }
 
-/** Layar dibersihkan saat keluar supaya tidak ada bekas TUI di terminal. `--keep-screen` mematikannya. */
+/**
+ * Blok TUI dihapus saat keluar (layar + riwayat perintah sebelumnya di terminal TIDAK
+ * disentuh). `--keep-screen` mematikannya sehingga transcript tetap terlihat.
+ */
 export function clearOnExit({ env = process.env } = {}) {
   return env.VKAGENT_CLI_KEEP_SCREEN !== "1";
 }
@@ -103,8 +106,10 @@ export function createScreen(out = process.stdout, mode = screenMode(), opts = {
         // Keluar dari layar alternatif otomatis mengembalikan isi terminal sebelumnya.
         write("\x1b[0m\x1b[?25h\x1b[2J\x1b[H\x1b[?1049l");
       } else if (wipeOnExit) {
-        // Bersihkan layar + scrollback: setelah keluar hanya terminal asal yang terlihat.
-        write("\x1b[0m\x1b[?25h\x1b[2J\x1b[3J\x1b[H");
+        // Hapus HANYA blok milik TUI di tempatnya (tanpa 2J/3J): riwayat perintah dan
+        // output sebelumnya di terminal ini tetap terlihat, kursor kembali ke baris atas blok.
+        write("\x1b[0m\x1b[?25h");
+        this.clear();
       } else {
         // --keep-screen: isi transcript tetap terlihat di layar; hanya kursor dikembalikan.
         write(`\x1b[0m\x1b[?25h`);
