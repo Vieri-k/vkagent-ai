@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { renderEntries, renderFrame, renderStatusLines, parseKeys, labelForTool, completeSlash, slashMenuItems, renderSlashMenu, SLASH_COMMANDS, Tui } from "../src/tui.mjs";
 import { buildSplashFrame } from "../src/splash.mjs";
+import { buildLoginFrame, loginScreenEnabled } from "../src/loginscreen.mjs";
 import { wrapPlain, visWidth, stripAnsi, truncate } from "../src/theme.mjs";
 import { enterScreen, leaveScreen, screenActive, setScreenMode } from "../src/termguard.mjs";
 import { createScreen, screenMode } from "../src/screen.mjs";
@@ -342,6 +343,52 @@ check("Tui: Escape menutup menu tanpa menghapus ketikan", () => {
   tui.handleKey({ name: "char", text: "o" });
   assert.equal(tui.buffer, "/mo");
   assert.equal(tui.slashItems().length, 1, "navigasi/ketikan baru memunculkan menu lagi");
+});
+
+check("layar login: kotak memuat URL + kode perangkat + status menunggu", () => {
+  const frame = buildLoginFrame({
+    cols: 100,
+    rows: 30,
+    verificationUrl: "https://vkagent-ai.vieni.my.id/device?code=VK-7QK2-9XPD",
+    userCode: "VK-7QK2-9XPD",
+    expiresIn: 600,
+    elapsedSec: 12,
+    status: "waiting",
+    tick: 3,
+  });
+  assert.equal(frame.length, 30);
+  const plain = frame.map(stripAnsi).join("\n");
+  assert.ok(plain.includes("https://vkagent-ai.vieni.my.id/device?code=VK-7QK2-9XPD"), "URL login tampil utuh");
+  assert.ok(plain.includes("VK-7QK2-9XPD"), "kode perangkat tampil");
+  assert.ok(plain.includes("menunggu login di browser..."), "status menunggu tampil");
+  assert.ok(plain.includes("sisa 9:48"), "sisa waktu kode dihitung");
+  assert.ok(plain.includes("Ctrl+C untuk batal"), "petunjuk batal tampil");
+  assert.ok(plain.includes("╭") && plain.includes("╰"), "kotak rapi dengan sudut bulat");
+  for (const line of frame) assert.equal(visWidth(line), 100, "semua baris selebar kolom");
+});
+
+check("layar login: status akhir approved/denied dan lebar sempit tetap aman", () => {
+  const approved = buildLoginFrame({ cols: 44, rows: 16, verificationUrl: "https://situs.contoh/device?code=ABCD", userCode: "ABCD", status: "approved" })
+    .map(stripAnsi)
+    .join("\n");
+  assert.ok(approved.includes("login disetujui"), "status approved terlihat");
+  const denied = buildLoginFrame({ cols: 80, rows: 20, verificationUrl: "u", userCode: "k", status: "denied" })
+    .map(stripAnsi)
+    .join("\n");
+  assert.ok(denied.includes("login ditolak di browser"), "status denied terlihat");
+  for (const line of buildLoginFrame({ cols: 40, rows: 12, verificationUrl: "https://contoh.id/device", userCode: "ABCD" })) {
+    assert.equal(visWidth(line), 40, "lebar 40 tetap presisi");
+  }
+});
+
+check("layar login hanya aktif di TTY yang mendukung warna", () => {
+  assert.equal(loginScreenEnabled({ flags: {}, tty: false }), false);
+  assert.equal(loginScreenEnabled({ flags: { "no-login-screen": true }, tty: true }), false);
+  const prev = process.env.VKAGENT_CLI_PLAIN;
+  process.env.VKAGENT_CLI_PLAIN = "1";
+  assert.equal(loginScreenEnabled({ flags: {}, tty: true }), false);
+  if (prev === undefined) delete process.env.VKAGENT_CLI_PLAIN;
+  else process.env.VKAGENT_CLI_PLAIN = prev;
 });
 
 check("semua perintah di menu benar-benar dikenali REPL", () => {

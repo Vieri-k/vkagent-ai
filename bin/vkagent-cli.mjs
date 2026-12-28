@@ -12,18 +12,19 @@ import { TOOLS } from "../src/tools.mjs";
 import { cleanHistory, findSession, listSessions, loadSession, latestSession, newSessionId, removeSession, saveSession } from "../src/session.mjs";
 import { startRepl } from "../src/repl.mjs";
 import { runSplash, splashEnabled } from "../src/splash.mjs";
+import { loginScreenEnabled, startLoginView } from "../src/loginscreen.mjs";
 import { checkUpdate, clearUpdateCache, downloadTgz, installTgz } from "../src/update.mjs";
 
-const VERSION = "1.2.8";
+const VERSION = "1.2.9";
 
 const HELP = `VK Agent CLI v${VERSION} — coding agent terminal (OpenAI-compatible)
 
 Pemakaian:
-  vkagent-cli login [--site <url>] [--device <nama>]   login akun (device flow), wajib sebelum dipakai
+  vkagent-cli                         splash -> (bila belum login) layar login di terminal -> TUI
+  vkagent-cli login [--site <url>] [--device <nama>]   login akun (device flow); alias/back-compat, sama seperti di atas
                                                       --site opsional: default https://vkagent-ai.vieni.my.id
   vkagent-cli whoami                  tampilkan akun yang sedang login
   vkagent-cli logout                  cabut token akun di perangkat ini
-  vkagent-cli                         masuk REPL interaktif (streaming + sesi)
   vkagent-cli run "<tugas>"           sekali jalan, cetak jawaban akhir
   vkagent-cli exec "<tugas>"          mode headless untuk agen CLI lain (--json = NDJSON event)
   vkagent-cli continue                lanjutkan sesi terakhir di direktori kerja ini
@@ -45,6 +46,7 @@ Pemakaian:
 Flag umum: --session <id> --continue --workdir <dir> --model <nama> --max-steps <n>
             --ask --yes --json --quiet --verbose
             --no-splash (langsung buka terminal tanpa loading screen)
+            --no-login-screen (tampilkan URL + kode login sebagai baris teks biasa)
             --plain (tanpa TUI — mode baris-per-baris, sama dengan VKAGENT_CLI_PLAIN=1)
             --alt-screen (TUI di layar alternatif; bawaan: digambar di layar utama)
             --keep-screen (biarkan isi transcript tetap di layar setelah /exit)
@@ -158,20 +160,42 @@ async function requireReady(cfg) {
   return false;
 }
 
-async function cmdLogin(flags) {
+function loginFailMessage(status, error) {
+  return (
+    {
+      expired: "Kode login kedaluwarsa. Jalankan ulang: vkagent-cli login",
+      denied: "Login ditolak di browser.",
+      consumed: "Kode ini sudah dipakai. Jalankan ulang: vkagent-cli login",
+      cancelled: "Login dibatalkan.",
+      invalid: "Kode login tidak dikenal server.",
+    }[status] || error || `Login gagal (${status}).`
+  );
+}
+
+/**
+ * Alur login satu pintu: device flow -> token tersimpan -> sync model dari web.
+ * Di TTY menampilkan layar login dalam kotak (URL + kode perangkat + status
+ * "menunggu login di browser..." + poll otomatis); di non-TTY tetap baris teks.
+ * @returns {Promise<{ok:boolean, cfg?:any, syncError?:string}>}
+ */
+async function performLogin(flags) {
   const cfg0 = await loadConfig();
   const siteUrl = String(flags.site || flags["site-url"] || cfg0.siteUrl || "").replace(/\/+$/, "");
   if (!siteUrl) {
-    console.error("siteUrl kosong. Jalankan: vkagent-cli login (default https://vkagent-ai.vieni.my.id) atau --site <url-situs-akun>.");
+    console.error("siteUrl kosong. Jalankan: vkagent-cli (default https://vkagent-ai.vieni.my.id) atau --site <url-situs-akun>.");
     process.exitCode = 1;
-    return;
+    return { ok: false };
   }
   const deviceName = String(flags.device || `vkagent-cli@${(await import("node:os")).hostname()}`).slice(0, 80);
+  const useScreen = loginScreenEnabled({ flags });
 
   const ac = new AbortController();
+  let view = null;
   const onSigint = () => {
     ac.abort();
-    console.error("\nLogin dibatalkan.");
+    if (view) view.cancel();
+    process.removeListener("SIGINT", onSigint);
+    console.error("Login dibatalkan.");
     process.exit(130);
   };
   process.once("SIGINT", onSigint);
@@ -182,29 +206,34 @@ async function cmdLogin(flags) {
       siteUrl,
       deviceName,
       signal: ac.signal,
-      onPrompt: ({ verificationUrl, userCode, expiresIn }) => {
-        console.log("Buka di browser: " + verificationUrl);
-        console.log("Kode perangkat   : " + userCode);
-        console.log(`Kode berlaku ${Math.round((Number(expiresIn) || 600) / 60)} menit.`);
-        console.log("Menunggu persetujuan... (Ctrl+C untuk batal)");
+      onPrompt: (prompt) => {
+        const { verificationUrl, userCode, expiresIn } = prompt;
+        if (useScreen) {
+          view = startLoginView({ verificationUrl, userCode, expiresIn, siteUrl });
+        } else {
+          console.log("Buka di browser: " + verificationUrl);
+          console.log("Kode perangkat   : " + userCode);
+          console.log(`Kode berlaku ${Math.round((Number(expiresIn) || 600) / 60)} menit.`);
+          console.log("Menunggu persetujuan... (Ctrl+C untuk batal)");
+        }
       },
     });
-  } finally {
+  } catch (err) {
     process.removeListener("SIGINT", onSigint);
+    if (view) await view.finish("error");
+    console.error("Login gagal: " + (err && err.message ? err.message : err));
+    process.exitCode = 1;
+    return { ok: false };
   }
+  process.removeListener("SIGINT", onSigint);
 
   if (result.status !== "approved") {
-    const msg = {
-      expired: "Kode login kedaluwarsa. Jalankan ulang: vkagent-cli login",
-      denied: "Login ditolak di browser.",
-      consumed: "Kode ini sudah dipakai. Jalankan ulang: vkagent-cli login",
-      cancelled: "Login dibatalkan.",
-      invalid: "Kode login tidak dikenal server.",
-    }[result.status] || result.error || `Login gagal (${result.status}).`;
-    console.error(msg);
+    if (view) await view.finish(result.status);
+    console.error(loginFailMessage(result.status, result.error));
     process.exitCode = result.status === "cancelled" ? 130 : 1;
-    return;
+    return { ok: false };
   }
+  if (view) await view.finish("approved");
 
   const patch = {
     cliToken: result.token,
@@ -234,7 +263,53 @@ async function cmdLogin(flags) {
   } else {
     console.log("Sinkron pengaturan model dari web gagal: " + (sync.error || "tidak diketahui"));
   }
+  return { ok: true, cfg, syncError: sync.ok ? "" : sync.error || "tidak diketahui" };
+}
 
+/**
+ * Pastikan akun login + konfigurasi siap untuk masuk TUI.
+ * Di TTY: splash (sekali) -> layar login in-terminal bila belum login -> sync model.
+ * Di non-TTY: pesan biasa + exit code 1 (tidak bisa login tanpa terminal).
+ */
+async function ensureInteractiveLogin(cfg, flags, { splashOpts = {} } = {}) {
+  let splashed = false;
+  if (loggedIn(cfg) && ready(cfg)) return { ok: true, cfg, splashed };
+
+  if (!loggedIn(cfg)) {
+    if (!process.stdin.isTTY) {
+      requireLogin(cfg);
+      return { ok: false, cfg, splashed };
+    }
+    splashed = await runBootSplash(cfg, flags, splashOpts);
+    const res = await performLogin(flags);
+    if (!res.ok) return { ok: false, cfg, splashed };
+    const next = await applyCliFlags(res.cfg, flags);
+    if (!ready(next)) {
+      console.error(
+        "Belum lengkap: atur model vkagent-cli di web VK Agent (Configuration > Model), lalu jalankan: vkagent-cli config sync"
+      );
+      process.exitCode = 1;
+      return { ok: false, cfg: next, splashed };
+    }
+    return { ok: true, cfg: next, splashed };
+  }
+
+  // sudah login tapi konfigurasi model belum lengkap: coba tarik dari web
+  const sync = await syncModelConfig(cfg);
+  if (sync.ok && ready(cfg)) return { ok: true, cfg, splashed };
+  console.error(
+    "vkagent-cli belum lengkap." +
+      (sync.ok === false && sync.error ? ` Sinkron pengaturan model gagal: ${sync.error}.` : "") +
+      " Atur model di web VK Agent (Configuration > Model) lalu jalankan: vkagent-cli config sync"
+  );
+  process.exitCode = 1;
+  return { ok: false, cfg, splashed };
+}
+
+async function cmdLogin(flags) {
+  const res = await performLogin(flags);
+  if (!res.ok) return;
+  const cfg = res.cfg;
   if (!ready(cfg)) {
     console.log("Belum lengkap: atur model vkagent-cli di web VK Agent (Configuration > Model), lalu jalankan: vkagent-cli config sync");
   } else if (process.stdin.isTTY && !flags["no-repl"]) {
@@ -752,17 +827,19 @@ async function sessionFromFlags(flags) {
 }
 
 async function cmdContinue(flags) {
-  const cfg = await applyCliFlags(await loadConfig(), flags);
+  let cfg = await applyCliFlags(await loadConfig(), flags);
   const picked = await sessionFromFlags(flags);
   if (picked.error) return;
-  if (!(await requireReady(cfg))) return;
   const resume = picked.resume || (await latestSession(cfg.workdir));
   if (!resume) {
     console.error("Belum ada sesi di " + cfg.workdir + ". Jalankan: vkagent-cli");
     process.exitCode = 1;
     return;
   }
-  const splashed = await runBootSplash(cfg, flags, { resume: true });
+  const ensure = await ensureInteractiveLogin(cfg, flags, { splashOpts: { resume: true } });
+  if (!ensure.ok) return;
+  cfg = ensure.cfg;
+  const splashed = ensure.splashed ? true : await runBootSplash(cfg, flags, { resume: true });
   await startRepl({ cfg, resume, policy: cfg.policy, version: VERSION, splashDone: splashed });
 }
 
@@ -866,19 +943,19 @@ try {
   else if (cmd === "repl") {
     const picked = await sessionFromFlags(flags);
     if (!picked.error) {
-      const cfg = await applyCliFlags(await loadConfig(), flags);
-      if (picked.resume) {
-        if (await requireReady(cfg)) {
-          const splashed = await runBootSplash(cfg, flags, { resume: true });
+      let cfg = await applyCliFlags(await loadConfig(), flags);
+      const resume = Boolean(picked.resume);
+      // Instalasi baru: splash tampil dulu -> layar login di terminal (bila belum login)
+      // -> token tersimpan + sync model dari web -> langsung masuk TUI.
+      const ensure = await ensureInteractiveLogin(cfg, flags, { splashOpts: { resume } });
+      if (ensure.ok) {
+        cfg = ensure.cfg;
+        const splashed = ensure.splashed ? true : await runBootSplash(cfg, flags, { resume });
+        if (resume) {
           await startRepl({ cfg, resume: picked.resume, policy: cfg.policy, version: VERSION, splashDone: splashed });
+        } else {
+          await startRepl({ cfg, policy: cfg.policy, version: VERSION, splashDone: splashed });
         }
-      } else if (!loggedIn(cfg)) {
-        // instalasi baru: langsung masuk alur login, bukan error config
-        if (process.stdin.isTTY) await cmdLogin(flags);
-        else if (requireLogin(cfg)) await startRepl({ cfg, policy: cfg.policy, version: VERSION });
-      } else if (await requireReady(cfg)) {
-        const splashed = await runBootSplash(cfg, flags);
-        await startRepl({ cfg, policy: cfg.policy, version: VERSION, splashDone: splashed });
       }
     }
   } else {

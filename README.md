@@ -1,4 +1,4 @@
-# VK Agent CLI (`vkagent-cli`) v1.2.0
+# VK Agent CLI (`vkagent-cli`) v1.2.9
 
 Coding agent terminal untuk **agen CLI** (OpenAI-compatible), pelengkap `vkagent` v2.0.0
 yang dipakai untuk server/gateway. Nol dependensi (Node >= 20), paket `.tgz` ±12 kB.
@@ -19,9 +19,10 @@ Bedanya dengan `vkagent`:
 
 ```bash
 cd workspace/developer/vkagent-cli
-npm install -g ./vkagent-cli-1.2.0.tgz     # atau: npm install -g .
+npm install -g ./vkagent-cli-1.2.9.tgz     # atau: npm install -g .
 
-vkagent-cli login                              # buka URL, login, klik Setujui
+vkagent-cli                                    # splash -> layar login di terminal -> TUI
+#   -> URL + kode perangkat tampil di kotak, klik Setujui di browser, otomatis lanjut ke TUI
 #   -> baseUrl + daftar model otomatis diambil dari web VK Agent (Configuration > Model)
 vkagent-cli config set workdir /srv/proyek
 vkagent-cli config sync                        # tarik ulang daftar model kapan saja
@@ -29,8 +30,8 @@ vkagent-cli doctor --ping
 ```
 
 **Di server kosong:** folder `workspace/developer/vkagent-cli` tidak ada di sana. Bawa file
-`vkagent-cli-1.2.0.tgz` (scp dari server build) atau publish ke npm dulu, pastikan Node 20+,
-lalu `sudo npm install -g ./vkagent-cli-1.2.0.tgz`. Panduan lengkap langkah demi langkah (termasuk
+`vkagent-cli-1.2.9.tgz` (scp dari server build) atau publish ke npm dulu, pastikan Node 20+,
+lalu `sudo npm install -g ./vkagent-cli-1.2.9.tgz`. Panduan lengkap langkah demi langkah (termasuk
 login akun, pengaturan model terpusat di web, troubleshooting): `workspace/06-reports/developer/2026-12-27-panduan-instalasi-vkagent-cli-server-kosong.md`
 atau jalankan `scripts/install-server-kosong.sh` di server tujuan.
 
@@ -131,10 +132,45 @@ Cara kerjanya:
 ## Login wajib (device flow, pola `gh auth login`)
 
 Semua layanan vkagent wajib login pakai akun terdaftar. `run`, `exec`, `repl`, dan `doctor`
-menolak jalan sebelum login. Di TTY, `vkagent-cli` tanpa kredensial langsung masuk alur login.
+menolak jalan sebelum login.
+
+**Alur in-terminal sejak v1.2.9.** Setelah install cukup jalankan `vkagent-cli` (tanpa subcommand):
 
 ```text
-$ vkagent-cli login
+$ vkagent-cli
+<loading screen tampil dulu>
+
+  ╭───────────────────────────────────────────────────────╮
+  │ LOGIN AKUN VK AGENT                                   │
+  │                                                       │
+  │ Buka di browser:                                      │
+  │ <url-situs-akun>/device?code=VK-7QK2-9XPD             │
+  │                                                       │
+  │ Kode perangkat:                                       │
+  │ VK-7QK2-9XPD                                          │
+  │                                                       │
+  │ ⠋ menunggu login di browser...  ·  sisa 9:58          │
+  │ Ctrl+C untuk batal                                    │
+  ╰───────────────────────────────────────────────────────╯
+> Login berhasil sebagai Tirta (@tirta).
+> Token tersimpan di ~/.vkagent-cli/config.json (mode 600)
+> Model dari web: 2 tersedia, aktif op/gpt-6-luna.
+> <TUI terminal langsung terbuka>
+```
+
+- Layar login muncul otomatis bila belum login; URL + kode perangkat ada di dalam kotak,
+  status `menunggu login di browser...` dengan spinner, dan poll berjalan otomatis.
+- Begitu disetujui di web: token disimpan (mode 600), baseUrl + daftar model ditarik dari web,
+  lalu **langsung masuk TUI** — tidak perlu menjalankan `vkagent-cli login` lagi.
+- `Ctrl+C` membatalkan login (exit code 130) dan mengembalikan terminal bersih.
+- `vkagent-cli login` tetap ada sebagai alias/back-compat (alur sama; setelah login langsung TUI).
+- Ingin URL + kode sebagai baris teks biasa (tanpa kotak): `vkagent-cli --no-login-screen`,
+  `--plain`, atau `VKAGENT_CLI_PLAIN=1`.
+- Di non-TTY (pipa/agen lain), URL + kode tetap dicetak sebagai baris teks.
+
+Alur device flow-nya sendiri tidak berubah:
+
+```text
 Buka di browser: <url-situs-akun>/device?code=VK-7QK2-9XPD
 Kode perangkat   : VK-7QK2-9XPD
 Kode berlaku 10 menit.
@@ -159,11 +195,11 @@ Untuk produksi (domain `.id` / `.com`) timpa lewat flag atau env: `--site <url>`
 
 | Perintah | Fungsi |
 | :--- | :--- |
-| `vkagent-cli login [--site <url>] [--device <nama>]` | login akun (device flow), simpan token mode 600; `--site` opsional (default situs dev) |
+| `vkagent-cli login [--site <url>] [--device <nama>]` | alias/back-compat alur login in-terminal (device flow), simpan token mode 600; `--site` opsional (default situs dev) |
 | `vkagent-cli whoami` | tampilkan akun yang login + masa berlaku token |
 | `vkagent-cli logout` | cabut token akun di perangkat ini |
 | `vkagent-cli uninstall [--yes] [--keep-data] [--purge]` | copot agent di perangkat ini: cabut token, hapus config + sesi, opsional copot paket global |
-| `vkagent-cli` | REPL interaktif (default bila TTY) |
+| `vkagent-cli` | splash -> (bila belum login) layar login in-terminal -> TUI (default bila TTY) |
 | `vkagent-cli run "<tugas>"` | sekali jalan, cetak jawaban akhir (streaming) |
 | `vkagent-cli exec "<tugas>" --json` | headless, event NDJSON untuk agen CLI lain |
 | `vkagent-cli continue` | lanjutkan sesi terakhir di workdir ini |
@@ -179,7 +215,8 @@ Untuk produksi (domain `.id` / `.com`) timpa lewat flag atau env: `--site <url>`
 | `vkagent-cli version` / `help` | info |
 
 Flag umum: `--session <id>`, `--continue`, `--workdir <dir>`, `--model <nama>`, `--max-steps <n>`,
-`--ask`, `--yes`, `--json`, `--quiet`, `--verbose`, `--no-save`, `--keep-screen`.
+`--ask`, `--yes`, `--json`, `--quiet`, `--verbose`, `--no-save`, `--keep-screen`,
+`--no-splash`, `--no-login-screen`.
 
 Saat keluar (`/exit`, `/quit`, `Ctrl+C`, `Ctrl+D`) hanya blok tampilan vkagent-cli yang dihapus
 di tempatnya: layar dan riwayat perintah sebelumnya di terminal itu tetap terlihat, lalu muncul
@@ -281,6 +318,7 @@ npm test     # test/run.mjs (mock upstream: init, doctor, run, exec --json, sess
              # policy ask, regresi keamanan) + test/login.mjs (device flow: login, whoami,
              # logout, blokir sebelum login, ditolak/kedaluwarsa)
              # + test/update.mjs (cek versi, sha256, pasang v9.9.9 palsu, sudah terbaru)
+             # + test/tui.mjs (termasuk frame layar login in-terminal v1.2.9)
 ```
 
 Status terakhir: **SEMUA UJI LULUS** — `test/run.mjs` 14 blok (16 panggilan upstream tiruan,

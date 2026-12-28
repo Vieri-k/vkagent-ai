@@ -2,6 +2,25 @@
 
 Semua perubahan penting paket `vkagent-cli`.
 
+## [1.2.9] — 2026-12-28
+
+- **Alur login jadi in-terminal (tanpa `vkagent-cli login` manual).** Setelah install, cukup jalankan
+  `vkagent-cli` (tanpa subcommand): splash screen tampil dulu -> bila belum login muncul layar login
+  dalam kotak rapi berisi URL login + kode perangkat + status `menunggu login di browser...` (spinner,
+  sisa waktu kode, poll otomatis tiap 2 detik) -> begitu disetujui di web, token disimpan (mode 600)
+  + model ditarik dari web (`/api/cli/config`) -> **langsung masuk TUI** tanpa perlu login lagi.
+- `vkagent-cli login` tetap ada sebagai alias/back-compat (alur sama, setelah login langsung TUI).
+- `Ctrl+C` di layar login membatalkan (exit code 130), kotak dibersihkan, terminal dipulihkan.
+- Tidak ada lagi pesan `vkagent-cli belum login. Jalankan: vkagent-cli login` di alur TTY
+  (termasuk `vkagent-cli`, `vkagent-cli continue`, dan `--session <id> continue` yang kini ikut
+  melewati layar login di terminal). Non-TTY/`run`/`exec` tetap menolak dengan pesan jelas.
+- Flag baru `--no-login-screen` (tampilkan URL + kode sebagai baris teks biasa); `--plain` /
+  `VKAGENT_CLI_PLAIN=1` / `TERM=dumb` juga otomatis memakai baris teks.
+- `src/loginscreen.mjs`: `buildLoginFrame()`, `startLoginView()`, `loginScreenEnabled()`.
+  `bin/vkagent-cli.mjs`: `performLogin()`, `ensureInteractiveLogin()`, `cmdLogin()`.
+- Uji baru di `test/tui.mjs`: frame kotak (URL + kode + status menunggu + sisa waktu), status
+  akhir approved/denied, lebar sempit 40 kolom, gerbang TTY/plain.
+
 ## [1.2.8] — 2026-12-28
 
 - **`uninstall --purge` tidak lagi mentok di EACCES.** Kalau paket global dipasang sebagai root
