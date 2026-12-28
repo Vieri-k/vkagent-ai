@@ -93,6 +93,16 @@ export async function removeSession(id) {
   await fs.rm(fileOf(id), { force: true });
 }
 
+/** Masih adakah berkas sesi ini di disk? Dipakai untuk mendeteksi sesi yang dihapus saat terminal terbuka. */
+export async function sessionExists(id) {
+  try {
+    await fs.access(fileOf(id));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Riwayat bersih (tanpa system prompt) untuk dilanjutkan ke sesi berikutnya. */
 export function cleanHistory(messages) {
   return (messages || [])

@@ -15,7 +15,7 @@ import { runSplash, splashEnabled } from "../src/splash.mjs";
 import { loginScreenEnabled, startLoginView } from "../src/loginscreen.mjs";
 import { checkUpdate, clearUpdateCache, downloadTgz, installTgz } from "../src/update.mjs";
 
-const VERSION = "1.2.10";
+const VERSION = "1.2.11";
 
 const HELP = `VK Agent CLI v${VERSION} — coding agent terminal (OpenAI-compatible)
 
@@ -1005,11 +1005,11 @@ try {
       if (ensure.ok) {
         cfg = ensure.cfg;
         const splashed = ensure.splashed ? true : await runBootSplash(cfg, flags, { resume });
-        if (resume) {
-          await startRepl({ cfg, resume: picked.resume, policy: cfg.policy, version: VERSION, splashDone: splashed });
-        } else {
-          await startRepl({ cfg, policy: cfg.policy, version: VERSION, splashDone: splashed });
-        }
+        const replCode = resume
+          ? await startRepl({ cfg, resume: picked.resume, policy: cfg.policy, version: VERSION, splashDone: splashed })
+          : await startRepl({ cfg, policy: cfg.policy, version: VERSION, splashDone: splashed });
+        // Sesi dicabut di web: REPL keluar dengan 1 supaya skrip/agen tahu terminal dikunci.
+        if (replCode) process.exitCode = replCode;
       }
     }
   } else {

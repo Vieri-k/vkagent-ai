@@ -2,6 +2,20 @@
 
 Semua perubahan penting paket `vkagent-cli`.
 
+## [1.2.11] — 2026-12-28
+
+- **Bug: sesi dihapus saat terminal terbuka, terminal tetap bisa dipakai.** Pemantau sesi
+  (`startSessionWatch`) mengecek ulang token ke `GET /api/auth/me` tiap 10 detik
+  (`VKAGENT_CLI_SESSION_WATCH_MS`, 0 = mati) selama TUI/REPL terbuka. Saat ditolak: token
+  lokal dihapus, giliran yang sedang jalan dibatalkan, terminal menampilkan
+  `Session not found / session not valid … Silakan login ulang: vkagent-cli login` lalu keluar 1.
+- Sesi yang dihapus dari disk (`sessions rm`) saat masih terbuka juga ketahuan:
+  `Session not found — sesi <id> sudah dihapus`.
+- Penolakan 401/403 dipetakan ke alasan yang jelas (`sesi tidak ditemukan atau sudah dicabut
+  di web`, kode `session_not_found`), bukan sekadar `Belum login`.
+- Exit code REPL diteruskan ke proses (`vkagent-cli repl` keluar 1 saat sesi ditolak).
+- Mode plain (non-TTY) ikut dipantau.
+
 ## [1.2.10] — 2026-12-28
 
 - **Bug: sesi yang dicabut di web masih bisa dipakai masuk CLI.** `vkagent-cli` dulu hanya

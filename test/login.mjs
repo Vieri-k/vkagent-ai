@@ -251,6 +251,71 @@ ok("help & version memuat perintah login/whoami/logout");
   ok("default: siteUrl = https://vkagent-ai.vieni.my.id (login tanpa --site)");
 }
 
+// 10) sesi dicabut saat terminal menganggur -> terminal keluar sendiri dengan pesan jelas
+{
+  approvedMode = "approve";
+  r = await cli(["login", "--site", SITE, "--base-url", "https://gateway.contoh/v1", "--model", "mock-1", "--no-repl"]);
+  assert.equal(r.code, 0, r.stderr);
+  const startCalls = meCalls;
+  meRevokedFrom = startCalls + 3; // cek awal + tik pertama lolos, tik kedua ditolak
+  const out = await new Promise((resolve) => {
+    const child = spawn(process.execPath, [bin, "repl"], {
+      env: { ...env, VKAGENT_CLI_PLAIN: "1", VKAGENT_CLI_SESSION_WATCH_MS: "200" },
+      cwd: tmp,
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (d) => { stdout += d; });
+    child.stderr.on("data", (d) => { stderr += d; });
+    const guard = setTimeout(() => { child.kill("SIGKILL"); resolve({ code: -1, stdout, stderr }); }, 8000);
+    child.on("close", (code) => { clearTimeout(guard); resolve({ code: code ?? 1, stdout, stderr }); });
+    // stdin dibiarkan terbuka: pengguna cuma menganggur di prompt, tidak mengetik apa pun
+  });
+  meRevokedFrom = Infinity;
+  assert.equal(out.code, 1, "terminal harus keluar dengan exit 1 walau tidak ada input");
+  assert.match(out.stderr, /Session not found/i);
+  assert.match(out.stderr, /login ulang/i);
+  const watchCfg = JSON.parse(await fs.readFile(cfgPath, "utf8"));
+  assert.equal(watchCfg.cliToken, "", "token lokal dibersihkan pemantau sesi");
+  ok("sesi dicabut saat terminal menganggur: pesan Session not found + login ulang, exit 1");
+}
+
+// 11) unit: startSessionWatch bereaksi pada penolakan server dan sesi lokal terhapus
+{
+  process.env.VKAGENT_CLI_HOME = path.join(tmp, "watch-home");
+  process.env.VKAGENT_CLI_CONFIG = path.join(tmp, "watch-home", "config.json");
+  const { startSessionWatch } = await import("../src/repl.mjs");
+  const cfgWatch = { siteUrl: SITE, cliToken: "vk_live_x", cred: "vk_live_x", cliTokenExpiresAt: "", account: "tirta" };
+  const fromServer = await new Promise((resolve) => {
+    const stop = startSessionWatch(cfgWatch, {
+      intervalMs: 30,
+      check: async () => ({ ok: false, revoked: true, reason: "sesi tidak ditemukan atau sudah dicabut di web" }),
+      onRevoked: (reason, source) => resolve({ reason, source, stop }),
+    });
+    setTimeout(() => resolve({ reason: null, stop }), 2000);
+  });
+  fromServer.stop?.();
+  assert.equal(fromServer.source, "server");
+  assert.match(fromServer.reason, /dicabut di web/i);
+  assert.equal(cfgWatch.cliToken, "", "token lokal dikosongkan pemantau");
+
+  const fromLocal = await new Promise((resolve) => {
+    const stop = startSessionWatch({ siteUrl: SITE, cliToken: "vk_live_x" }, {
+      intervalMs: 30,
+      check: async () => ({ ok: true }),
+      localCheck: async () => "deleted",
+      onRevoked: (reason, source) => resolve({ reason, source, stop }),
+    });
+    setTimeout(() => resolve({ reason: null, stop }), 2000);
+  });
+  fromLocal.stop?.();
+  assert.equal(fromLocal.source, "local");
+  assert.equal(fromLocal.reason, "deleted");
+  delete process.env.VKAGENT_CLI_HOME;
+  delete process.env.VKAGENT_CLI_CONFIG;
+  ok("pemantau sesi: reaksi server + sesi lokal dihapus, token lokal dibersihkan");
+}
+
 site.close();
 await fs.rm(tmp, { recursive: true, force: true });
 console.log(`\nSEMUA UJI LOGIN LULUS (${passed})`);

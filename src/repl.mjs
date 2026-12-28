@@ -2,10 +2,21 @@ import readline from "node:readline";
 import { runAgent } from "./agent.mjs";
 import { checkSession } from "./auth.mjs";
 import { saveConfig } from "./config.mjs";
-import { cleanHistory, latestSession, newSessionId, saveSession } from "./session.mjs";
+import { cleanHistory, latestSession, newSessionId, saveSession, sessionExists } from "./session.mjs";
 import { SLASH_COMMANDS, Tui, labelForTool } from "./tui.mjs";
 import { plainLine } from "./theme.mjs";
 import { rawRestore } from "./screen.mjs";
+
+/** Hapus token akun dari config lokal (dipakai saat sesi ditolak server). */
+async function clearLocalToken(cfg) {
+  const patch = { cliToken: "", cliTokenExpiresAt: "", account: "" };
+  if (cfg.cred === cfg.cliToken) patch.cred = "";
+  await saveConfig(patch).catch(() => {});
+  cfg.cliToken = "";
+  cfg.cliTokenExpiresAt = "";
+  cfg.account = "";
+  if (patch.cred === "") cfg.cred = "";
+}
 
 /**
  * Token bisa dicabut dari halaman web saat sesi TUI masih terbuka. Cek ke server sebelum
@@ -15,14 +26,65 @@ import { rawRestore } from "./screen.mjs";
 export async function revokedDuringSession(cfg, check = checkSession) {
   const res = await check({ siteUrl: cfg.siteUrl, token: cfg.cliToken });
   if (res.ok) return null;
-  const patch = { cliToken: "", cliTokenExpiresAt: "", account: "" };
-  if (cfg.cred === cfg.cliToken) patch.cred = "";
-  await saveConfig(patch).catch(() => {});
-  cfg.cliToken = "";
-  cfg.cliTokenExpiresAt = "";
-  cfg.account = "";
-  if (patch.cred === "") cfg.cred = "";
+  await clearLocalToken(cfg);
   return res.reason || "sesi diakhiri di web";
+}
+
+/** Keterangan di terminal saat sesi yang sedang dibuka sudah tidak berlaku lagi. */
+export function sessionRevokedLine(reason) {
+  const why = reason ? ` (${reason})` : "";
+  return (
+    `Session not found / session not valid${why}. ` +
+    "Sesi di terminal ini sudah dihapus atau dicabut di web. " +
+    "Silakan login ulang: vkagent-cli login"
+  );
+}
+
+/** Keterangan saat berkas sesi lokal dihapus (mis. `vkagent-cli sessions rm <id>`). */
+export function sessionDeletedLine(id) {
+  return `Session not found — sesi ${id} sudah dihapus. Terminal ini tidak bisa dilanjutkan; jalankan vkagent-cli untuk memulai sesi baru.`;
+}
+
+/**
+ * Pantau sesi selama terminal terbuka. Server dicek berkala (bukan cuma saat enter), jadi
+ * sesi yang dihapus/dicabut di web langsung ketahuan walau pengguna diam di prompt.
+ * @returns {() => void} fungsi untuk menghentikan pemantau.
+ */
+export function startSessionWatch(cfg, { onRevoked, intervalMs = 10000, check = checkSession, localCheck } = {}) {
+  const ms = Number(intervalMs);
+  if (!(ms > 0) || typeof onRevoked !== "function") return () => {};
+  let stopped = false;
+  let running = false;
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    clearInterval(timer);
+  };
+  const timer = setInterval(async () => {
+    if (stopped || running) return;
+    running = true;
+    try {
+      const res = await check({ siteUrl: cfg.siteUrl, token: cfg.cliToken });
+      if (stopped) return;
+      if (!res.ok) {
+        await clearLocalToken(cfg);
+        stop();
+        onRevoked(res.reason || "sesi diakhiri di web", "server");
+        return;
+      }
+      const local = typeof localCheck === "function" ? await localCheck() : null;
+      if (local && !stopped) {
+        stop();
+        onRevoked(local, "local");
+      }
+    } catch {
+      /* gangguan jaringan sesaat: coba lagi di tik berikutnya */
+    } finally {
+      running = false;
+    }
+  }, ms);
+  if (typeof timer.unref === "function") timer.unref();
+  return stop;
 }
 
 /** Baris petunjuk setelah keluar: cara melanjutkan sesi yang sama. */
@@ -124,6 +186,8 @@ async function startTuiRepl({ cfg, resume, policy, version, splashDone }) {
     createdAt: new Date().toISOString(),
     messages: [],
   };
+  // true kalau sesi ini sudah punya berkas di disk; dipakai untuk mendeteksi sesi dihapus.
+  let savedOnce = Boolean(resume);
 
   const tui = new Tui({
     cfg,
@@ -156,6 +220,39 @@ async function startTuiRepl({ cfg, resume, policy, version, splashDone }) {
       ? async ({ name, args }) => tui.askApproval(`izinkan ${name} ${JSON.stringify(args).slice(0, 120)}`)
       : undefined;
 
+  // Sesi bisa dihapus/dicabut dari web kapan saja, termasuk saat terminal cuma menganggur
+  // di prompt. Karena itu sesi dipantau berkala dan terminal langsung dikunci saat ditolak.
+  let kickedOut = false;
+  let kickLine = "";
+  let stopWatch = () => {};
+  const kick = (reason, source) => {
+    if (kickedOut) return;
+    kickedOut = true;
+    kickLine = source === "local" ? sessionDeletedLine(session.id) : sessionRevokedLine(reason);
+    stopWatch();
+    if (tui.busy && typeof tui.onCancel === "function") tui.onCancel();
+    if (tui.approval) {
+      const pending = tui.approval;
+      tui.approval = null;
+      pending.resolve(false);
+    }
+    tui.add({ kind: "error", text: kickLine });
+    tui.draw();
+    if (tui.pendingResolve) {
+      const resolve = tui.pendingResolve;
+      tui.pendingResolve = null;
+      resolve("\u0003exit");
+    }
+  };
+  stopWatch = startSessionWatch(cfg, {
+    intervalMs: process.env.VKAGENT_CLI_SESSION_WATCH_MS ?? 10000,
+    onRevoked: (reason, source) => kick(reason, source),
+    localCheck: async () => {
+      if (!savedOnce) return null;
+      return (await sessionExists(session.id)) ? null : "deleted";
+    },
+  });
+
   const refreshStatus = (patch = {}) => {
     const mi = modelInfo(cfg);
     tui.setStatus({
@@ -175,6 +272,7 @@ async function startTuiRepl({ cfg, resume, policy, version, splashDone }) {
     }
     if (text === "/clear") {
       session = { ...session, id: newSessionId(), messages: [], createdAt: new Date().toISOString() };
+      savedOnce = false;
       tui.entries.length = 0;
       tui.expanded.clear();
       tui.add({ kind: "info", text: "Riwayat dibersihkan. Sesi baru: " + session.id });
@@ -259,16 +357,10 @@ async function startTuiRepl({ cfg, resume, policy, version, splashDone }) {
     return false;
   };
 
-  let kickedOut = false;
-
   const runTurn = async (text) => {
     const revoked = await revokedDuringSession(cfg);
     if (revoked) {
-      tui.add({
-        kind: "error",
-        text: `Sesi di perangkat ini sudah dicabut di web (${revoked}). Token lokal dihapus — jalankan vkagent-cli untuk login ulang.`,
-      });
-      kickedOut = true;
+      kick(revoked, "server");
       return;
     }
     const controller = new AbortController();
@@ -359,6 +451,7 @@ async function startTuiRepl({ cfg, resume, policy, version, splashDone }) {
         messages: result.messages,
       };
       const wrote = await persistSession(session);
+      if (wrote.saved) savedOnce = true;
       if (!wrote.saved && wrote.reason === "error") {
         tui.add({ kind: "error", text: saveFailedLine(session.id, wrote.error) });
       }
@@ -381,6 +474,10 @@ async function startTuiRepl({ cfg, resume, policy, version, splashDone }) {
   try {
     for (;;) {
       const line = await tui.prompt();
+      if (kickedOut) {
+        exitCode = 1;
+        break;
+      }
       if (line === "\u0003exit") break;
       const text = String(line).trim();
       if (!text) continue;
@@ -397,9 +494,13 @@ async function startTuiRepl({ cfg, resume, policy, version, splashDone }) {
       }
     }
   } finally {
+    stopWatch();
     tui.unmount();
     const wrote = await persistSession(session);
-    if (wrote.saved) {
+    if (kickedOut) {
+      // Layar TUI sudah ditutup: pesan error dicetak ulang supaya tetap terbaca.
+      console.error(kickLine);
+    } else if (wrote.saved) {
       if (process.stdout.isTTY) console.log(resumeHintLine(session.id));
     } else if (wrote.reason === "empty") {
       if (process.stdout.isTTY) console.log(emptySessionLine(session.id));
@@ -523,7 +624,7 @@ async function startPlainRepl({ cfg, resume, policy }) {
 
     const revoked = await revokedDuringSession(cfg);
     if (revoked) {
-      console.error(`Sesi di perangkat ini sudah dicabut di web (${revoked}). Token lokal dihapus, jalankan: vkagent-cli login`);
+      console.error(sessionRevokedLine(revoked));
       process.exitCode = 1;
       rl.close();
       return;
@@ -571,6 +672,16 @@ async function startPlainRepl({ cfg, resume, policy }) {
     }
   };
 
+  // Mode plain juga dipantau: sesi yang dicabut di web tidak menunggu baris berikutnya.
+  const stopWatch = startSessionWatch(cfg, {
+    intervalMs: process.env.VKAGENT_CLI_SESSION_WATCH_MS ?? 10000,
+    onRevoked: (reason, source) => {
+      console.error(source === "local" ? sessionDeletedLine(session.id) : sessionRevokedLine(reason));
+      process.exitCode = 1;
+      rl.close();
+    },
+  });
+
   // Baris ditampung lewat event: stdin dari pipa bisa langsung EOF sebelum async iterator
   // dipasang, dan `for await (const line of rl)` akan menggantung menunggu selamanya.
   const queued = [];
@@ -584,6 +695,7 @@ async function startPlainRepl({ cfg, resume, policy }) {
     } else queued.push(l);
   });
   rl.on("close", () => {
+    stopWatch();
     closed = true;
     if (wake) {
       const w = wake;

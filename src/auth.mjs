@@ -93,7 +93,11 @@ export async function checkSession({ siteUrl, token, timeoutMs = 8000 } = {}) {
     return { ok: true, offline: true, error: err.message };
   }
   if (status === 401 || status === 403) {
-    return { ok: false, revoked: true, reason: data.error || "Sesi sudah diakhiri di web" };
+    // Perangkat yang dihapus dari daftar token juga berakhir di sini: server tidak lagi
+    // mengenali tokennya. Pesan server "Belum login" kita ganti jadi keterangan yang jelas.
+    const raw = String(data.error || "");
+    const reason = /belum login/i.test(raw) || !raw ? "sesi tidak ditemukan atau sudah dicabut di web" : raw;
+    return { ok: false, revoked: true, reason, code: "session_not_found" };
   }
   if (data && data.ok === true) return { ok: true, user: data.user, auth: data.auth || {} };
   if (status >= 500) return { ok: true, offline: true, error: data.error || `HTTP ${status}` };
