@@ -2,6 +2,8 @@
  * Login akun untuk vkagent-ai — device authorization grant (pola `gh auth login`).
  * Alur: POST /api/device/start -> user setujui di browser -> POST /api/device/poll -> token vk_live_...
  */
+import { CLI_VERSION, OUTDATED_CODE, outdatedMessage } from "./version.mjs";
+
 const DEFAULT_INTERVAL_MS = 2000;
 const MAX_POLL_FAILURES = 5;
 
@@ -17,6 +19,8 @@ async function requestJson(url, { method = "GET", token, body, timeoutMs = 15000
       method,
       headers: {
         accept: "application/json",
+        // Versi CLI ikut dikirim: server menolak daftar model kalau CLI belum di-update.
+        "x-vkagent-version": CLI_VERSION,
         ...(body ? { "content-type": "application/json" } : {}),
         ...(token ? { authorization: `Bearer ${token}` } : {}),
       },
@@ -62,6 +66,16 @@ export async function fetchCliConfig({ siteUrl, token, timeoutMs = 10000 }) {
     return { ok: false, error: err.message };
   }
   if (status === 401 || status === 403) return { ok: false, error: data.error || "Token tidak valid" };
+  // 426 Upgrade Required: versi CLI di bawah rilis terbaru di web -> model tidak boleh diakses.
+  if (status === 426 || (data && data.code === OUTDATED_CODE)) {
+    return {
+      ok: false,
+      code: OUTDATED_CODE,
+      minVersion: String(data.minVersion || ""),
+      updateCommand: String(data.updateCommand || ""),
+      error: data.error || outdatedMessage({ min: data.minVersion, updateCommand: data.updateCommand }),
+    };
+  }
   if (!data || data.ok !== true) return { ok: false, error: data.error || `HTTP ${status}` };
   return {
     ok: true,

@@ -1,4 +1,4 @@
-# VK Agent CLI (`vkagent-ai`) v1.3.0
+# VK Agent CLI (`vkagent-ai`) v1.5.0
 
 Coding agent terminal untuk **agen CLI** (OpenAI-compatible), pelengkap `vkagent` v2.0.0
 yang dipakai untuk server/gateway. Nol dependensi (Node >= 20), paket `.tgz` ±12 kB.
@@ -6,7 +6,21 @@ yang dipakai untuk server/gateway. Nol dependensi (Node >= 20), paket `.tgz` ±1
 Bedanya dengan `vkagent`:
 - **Streaming keluar** (delta teks tampil saat model menjawab, SSE bertahap).
 - **Tool khusus ngoding**: `bash`, `read_file` (bernomor baris), `write_file`, `edit_file`
-  (pengganti teks persis, wajib cocok 1x), `grep` (regex + skip `node_modules`/`.git`), `list_dir`.
+  (pengganti teks persis, wajib cocok 1x), `grep` (regex + skip `node_modules`/`.git`), `list_dir`,
+  `glob` (pola file, hormati `.gitignore`), `todo` (rencana kerja per sesi).
+- **Akses web**: `web_fetch` (http/https -> teks, alamat internal ditolak, potong ~20 KB) dan
+  `web_search` (aktif bila `searchApiKey` diset; tanpa key tool memberi pesan nonaktif).
+- **AGENTS.md** di workdir dibaca otomatis (maks 8 KB) dan masuk system prompt.
+- **Skills**: folder `~/.vkagent-ai/skills/<nama>/SKILL.md` dan `<workdir>/.vkagent-ai/skills/<nama>/SKILL.md`.
+  Daftar ringkas (nama + deskripsi) masuk system prompt; isi lengkap dimuat on-demand lewat
+  tool `skill` (`action=list` / `action=read`).
+- **Memory lintas sesi**: `~/.vkagent-ai/memory/*.md` lewat `memory_save` / `memory_list` /
+  `memory_read`; ringkasan memori (maks ~2 KB) disuntik ke system prompt di awal sesi.
+- **Baca gambar**: `read_image` untuk PNG/JPEG di dalam workdir — dikirim ke model sebagai
+  `image_url` base64 (butuh model vision, ukuran file maks 2 MB).
+- **Ringkasan konteks otomatis**: riwayat sesi > `summaryThreshold` pesan (default 40) diringkas
+  jadi 1 pesan summary dan ikut tersimpan di sesi.
+- **Tool paralel**: panggilan tool yang saling lepas dalam satu langkah dijalankan bersamaan.
 - **Sesi** tersimpan di `~/.vkagent-ai/sessions/<id>.json` — tetap ada setelah logout, dan bisa
   dilanjutkan sesi mana pun lewat `vkagent-ai --session <id> continue`.
 - **REPL interaktif** dengan slash command (`/help`, `/cwd`, `/model`, `/clear`, `/session`).
@@ -19,7 +33,7 @@ Bedanya dengan `vkagent`:
 
 ```bash
 cd workspace/developer/vkagent-ai
-npm install -g ./vkagent-ai-1.3.0.tgz     # atau: npm install -g .
+npm install -g ./vkagent-ai-1.5.0.tgz     # atau: npm install -g .
 
 vkagent-ai                                    # splash -> layar login di terminal -> TUI
 #   -> URL + kode perangkat tampil di kotak, klik Setujui di browser, otomatis lanjut ke TUI
@@ -30,8 +44,8 @@ vkagent-ai doctor --ping
 ```
 
 **Di server kosong:** folder `workspace/developer/vkagent-ai` tidak ada di sana. Bawa file
-`vkagent-ai-1.3.0.tgz` (scp dari server build) atau publish ke npm dulu, pastikan Node 20+,
-lalu `sudo npm install -g ./vkagent-ai-1.3.0.tgz`. Panduan lengkap langkah demi langkah (termasuk
+`vkagent-ai-1.5.0.tgz` (scp dari server build) atau publish ke npm dulu, pastikan Node 20+,
+lalu `sudo npm install -g ./vkagent-ai-1.5.0.tgz`. Panduan lengkap langkah demi langkah (termasuk
 login akun, pengaturan model terpusat di web, troubleshooting): `workspace/06-reports/developer/2026-12-27-panduan-instalasi-vkagent-ai-server-kosong.md`
 atau jalankan `scripts/install-server-kosong.sh` di server tujuan.
 
@@ -258,13 +272,74 @@ echo "perbaiki bug di src/api.mjs" | vkagent-ai exec --json --workdir /srv/proye
   "timeoutMs": 180000,
   "workdir": "/srv/proyek",
   "allowBash": true,
-  "policy": "auto"
+  "policy": "auto",
+  "searchProvider": "tavily",
+  "searchApiKey": "<key-anda>",
+  "searchEndpoint": "",
+  "vision": true,
+  "summaryThreshold": 40
 }
 ```
 
 Env override: `VKAGENT_AI_BASE_URL`, `VKAGENT_AI_CRED`, `VKAGENT_AI_MODEL`,
 `VKAGENT_AI_WORKDIR`, `VKAGENT_AI_SITE`, `VKAGENT_AI_TOKEN`, `VKAGENT_AI_HOME`,
-`VKAGENT_AI_CONFIG`.
+`VKAGENT_AI_CONFIG`, `VKAGENT_AI_SEARCH_API_KEY`.
+
+Aktifkan `web_search` (provider default tavily):
+
+```bash
+vkagent-ai config set searchApiKey <key>      # atau export VKAGENT_AI_SEARCH_API_KEY=...
+vkagent-ai config set searchProvider brave    # opsional; endpoint kustom: searchEndpoint
+```
+
+Nonaktifkan `read_image` (mis. model/gateway tanpa vision):
+
+```bash
+vkagent-ai config set vision false
+vkagent-ai config set summaryThreshold 60     # fase ringkasan konteks otomatis (pesan)
+```
+
+## Skills (`~/.vkagent-ai/skills/`)
+
+Satu skill = satu folder berisi `SKILL.md` (frontmatter `name`/`description` opsional):
+
+```
+~/.vkagent-ai/skills/git-commit/SKILL.md        # global, dipakai semua proyek
+<workdir>/.vkagent-ai/skills/deploy/SKILL.md    # khusus proyek (menimpa skill global bernama sama)
+```
+
+```markdown
+---
+name: git-commit
+description: Alur commit rapi (cek diff, pesan, tanpa file sensitif).
+---
+
+1. Jalankan `git status` dan `git diff`.
+2. Pastikan tidak ada file rahasia ikut.
+3. Tulis pesan commit ringkas.
+```
+
+Yang masuk system prompt hanya daftar ringkas (`- nama: deskripsi`); isi lengkap dibaca agent
+sendiri lewat tool `skill` (`action=list` / `action=read`, `name=<nama>`) saat tugasnya cocok.
+Nama skill yang mengandung path (`../`), diawali titik, atau nama file kredensial
+(`.env`, `credentials.txt`, `authorized_keys`, `.ssh`, …) ditolak.
+
+## Memory (`~/.vkagent-ai/memory/`)
+
+Fakta proyek, preferensi user, dan keputusan disimpan sebagai markdown per topik:
+
+```
+~/.vkagent-ai/memory/proyek.md
+~/.vkagent-ai/memory/preferensi.md
+```
+
+- `memory_save` (`name`, `content`, `mode: append|replace`) — tambah fakta; fakta yang sudah ada
+  tidak digandakan; file dibatasi 64 KB.
+- `memory_list` — daftar file memori (nama, ukuran, cuplikan).
+- `memory_read` (`name`) — isi lengkap satu file memori.
+
+Di awal sesi, seluruh memori digabung dan dipotong maksimal **2 KB** lalu disuntik ke system
+prompt (ringkasan, bukan dump). Jangan simpan kredensial/API key ke memori.
 
 ## Keamanan
 
@@ -274,8 +349,19 @@ Env override: `VKAGENT_AI_BASE_URL`, `VKAGENT_AI_CRED`, `VKAGENT_AI_MODEL`,
 - Semua path tool dibatasi di dalam `workdir`; path di-resolve symlink-nya (`realpath`)
   dan ditolak bila mengarah keluar workdir, termasuk target tulis yang berupa symlink.
 - File kredensial ditolak di semua tool (`read_file`, `write_file`, `edit_file`, `grep`,
-  `list_dir`): `.ssh`, `authorized_keys`, `credentials.txt`, `.env` (kecuali `.env.example`/
+  `list_dir`, `glob`): `.ssh`, `authorized_keys`, `credentials.txt`, `.env` (kecuali `.env.example`/
   `.env.sample`/`.env.template`).
+- `web_fetch` hanya http/https dan menolak alamat internal (`localhost`, `127.x`, `10.x`,
+  `172.16-31.x`, `192.168.x`, `169.254.x`, `::1`), dicek juga pada hasil DNS dan redirect.
+- API key `web_search` (`searchApiKey`) dimasking di `config show`/`doctor`, tidak pernah
+  ditulis ke system prompt, log, atau output tool.
+- Skills & memory (`skill`, `memory_save`, `memory_list`, `memory_read`) memakai guard nama yang
+  sama: path traversal/slash, nama diawali titik, dan nama file kredensial (`DENY`/
+  `SENSITIVE_NAMES`) ditolak; symlink keluar folder skill/memory juga ditolak. `SKILL.md` dibatasi
+  512 KB, file memori 64 KB.
+- `read_image` hanya PNG/JPEG di dalam workdir (path lewat guard workdir + symlink + kredensial),
+  ukuran file maks 2 MB, base64 tidak pernah dicetak ke output teks tool, dan gambar base64 tidak
+  ikut disimpan ke `session.json`.
 - Perintah `bash` diblokir: `sudo`, `shutdown`/`reboot`, `mkfs`, `dd if=`, `rm -rf /`,
   akses `.ssh`, `authorized_keys`, `credentials.txt`, `.env` (termasuk `cat .env` berspasi/kutip).
 - Prompt `exec`/`run` boleh dikirim lewat stdin non-TTY (`echo "..." | vkagent-ai exec --json`);
@@ -321,9 +407,10 @@ npm test     # test/run.mjs (mock upstream: init, doctor, run, exec --json, sess
              # + test/tui.mjs (termasuk frame layar login in-terminal v1.2.9)
 ```
 
-Status terakhir: **SEMUA UJI LULUS** — `test/run.mjs` 14 blok (16 panggilan upstream tiruan,
-termasuk blok 9 `uninstall`: tanpa `--yes` ditolak exit 2, `--keep-data` hanya cabut token,
-`--yes` hapus config + sesi) dan `test/login.mjs` 8 blok alur login.
+Status terakhir: **SEMUA UJI LULUS** — `test/run.mjs` 19 blok (38 panggilan upstream tiruan,
+termasuk blok P1: skills + guard, memory + ringkasan 2 KB, read_image + batas ukuran,
+ringkasan konteks otomatis di sesi), `test/login.mjs` 14 uji, `test/update.mjs` 6 lulus,
+`test/tui.mjs` 35 uji.
 Uji independen QA (`workspace/06-reports/qa/2026-12-25-uji-vkagent-ai.mjs`): 38/38 HIJAU.
 
 ## Publikasi npm (belum dijalankan, butuh akun)
@@ -333,4 +420,4 @@ npm login
 npm publish --access public
 ```
 
-Tanpa publish pun bisa dipasang dari server ini: `npm install -g ./vkagent-ai-1.3.0.tgz`.
+Tanpa publish pun bisa dipasang dari server ini: `npm install -g ./vkagent-ai-1.5.0.tgz`.

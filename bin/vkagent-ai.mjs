@@ -14,8 +14,9 @@ import { startRepl } from "../src/repl.mjs";
 import { runSplash, splashEnabled } from "../src/splash.mjs";
 import { loginScreenEnabled, startLoginView } from "../src/loginscreen.mjs";
 import { checkUpdate, clearUpdateCache, downloadTgz, installTgz } from "../src/update.mjs";
+import { CLI_VERSION, OUTDATED_CODE, outdatedMessage } from "../src/version.mjs";
 
-const VERSION = "1.3.0";
+const VERSION = CLI_VERSION;
 
 const HELP = `VK Agent CLI v${VERSION} — coding agent terminal (OpenAI-compatible)
 
@@ -639,7 +640,9 @@ async function cmdConfig(args) {
   if (args[0] === "sync") {
     const result = await syncModelConfig(cfg);
     if (!result.ok) {
-      console.error("Gagal sinkron pengaturan model dari web: " + (result.error || "tidak diketahui"));
+      console.error(
+        result.code === OUTDATED_CODE ? result.error : "Gagal sinkron pengaturan model dari web: " + (result.error || "tidak diketahui")
+      );
       process.exitCode = 1;
       return;
     }
@@ -804,6 +807,7 @@ async function cmdRun(rest, flags, { oneShot = false } = {}) {
     return;
   }
   const cfg = await applyCliFlags(await loadConfig(), flags);
+  if (!(await enforceLatestVersion(cfg, flags))) return;
   if (!(await requireReady(cfg))) return;
 
   let session = null;
@@ -835,6 +839,7 @@ async function cmdRun(rest, flags, { oneShot = false } = {}) {
     prompt,
     cfg,
     history: session ? cleanHistory(session.messages) : [],
+    todos: session?.todos || [],
     approve,
     onEvent: printer.onEvent,
   });
@@ -848,6 +853,8 @@ async function cmdRun(rest, flags, { oneShot = false } = {}) {
         title: session?.title || prompt.slice(0, 80),
         createdAt: session?.createdAt || new Date().toISOString(),
         messages: result.messages,
+        todos: result.todos || [],
+        summary: result.summary || session?.summary || "",
       });
     } catch (err) {
       console.error(`GAGAL menyimpan sesi ${saveId}: ${err && err.message ? err.message : err}. Sesi ini tidak bisa dilanjutkan.`);
@@ -861,6 +868,37 @@ async function cmdRun(rest, flags, { oneShot = false } = {}) {
   else if (printer.hasStreamed()) process.stdout.write("\n");
   if (printer.verbose) console.error(`(${result.steps} langkah, ${result.usage.total} token)`);
   if (result.aborted) process.exitCode = 130;
+}
+
+/**
+ * Wajib-update: begitu situs akun punya rilis lebih baru, CLI yang belum di-update
+ * berhenti di sini dengan pesan update — jadi tidak bisa memakai model yang terdaftar.
+ * Server juga menolak daftar model (HTTP 426) untuk versi lama, ini lapis pertama.
+ */
+async function enforceLatestVersion(cfg, flags) {
+  if (process.env.VKAGENT_AI_NO_UPDATE_GATE === "1") return true;
+  const siteUrl = String(flags.site || cfg.siteUrl || "").replace(/\/+$/, "");
+  if (!siteUrl) return true;
+  const r = await checkUpdate({ siteUrl, currentVersion: VERSION, timeoutMs: 4000 });
+  if (!r.updateAvailable || !r.latest) return true;
+  const msg = outdatedMessage({ current: VERSION, min: r.latest.version });
+  if (cfg.autoUpdate) {
+    console.error(`vkagent-ai: versi baru v${r.latest.version} terdeteksi, memasang otomatis...`);
+    try {
+      const dl = await downloadTgz(r.latest.tgzUrl);
+      if (r.latest.sha256 && dl.sha256 !== r.latest.sha256) throw new Error("sha256 paket tidak cocok");
+      const inst = await installTgz(dl.path, { allowSudo: false });
+      if (!inst.ok) throw new Error(inst.message);
+      await clearUpdateCache();
+      console.error(`OK  v${r.latest.version} terpasang. Jalankan ulang perintah ini.`);
+    } catch (err) {
+      console.error(`${msg} (update otomatis gagal: ${err.message})`);
+    }
+  } else {
+    console.error(msg);
+  }
+  process.exitCode = 1;
+  return false;
 }
 
 /** Ambil sesi dari --session <id> (kalau ada). Gagal -> cetak sebab + set exit code. */
@@ -882,6 +920,7 @@ async function sessionFromFlags(flags) {
 
 async function cmdContinue(flags) {
   let cfg = await applyCliFlags(await loadConfig(), flags);
+  if (!(await enforceLatestVersion(cfg, flags))) return;
   const picked = await sessionFromFlags(flags);
   if (picked.error) return;
   const resume = picked.resume || (await latestSession(cfg.workdir));
@@ -999,6 +1038,9 @@ try {
     if (!picked.error) {
       let cfg = await applyCliFlags(await loadConfig(), flags);
       const resume = Boolean(picked.resume);
+      if (!(await enforceLatestVersion(cfg, flags))) {
+        process.exitCode = 1;
+      } else {
       // Instalasi baru: splash tampil dulu -> layar login di terminal (bila belum login)
       // -> token tersimpan + sync model dari web -> langsung masuk TUI.
       const ensure = await ensureInteractiveLogin(cfg, flags, { splashOpts: { resume } });
@@ -1010,6 +1052,7 @@ try {
           : await startRepl({ cfg, policy: cfg.policy, version: VERSION, splashDone: splashed });
         // Sesi dicabut di web: REPL keluar dengan 1 supaya skrip/agen tahu terminal dikunci.
         if (replCode) process.exitCode = replCode;
+      }
       }
     }
   } else {

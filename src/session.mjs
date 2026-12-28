@@ -13,9 +13,27 @@ function fileOf(id) {
   return path.join(SESSION_DIR, String(id).replace(/[^a-zA-Z0-9._-]/g, "_") + ".json");
 }
 
+// Gambar base64 (read_image) tidak ikut disimpan ke session.json supaya file sesi tetap kecil.
+function stripImages(messages) {
+  if (!Array.isArray(messages)) return messages;
+  return messages.map((m) => {
+    if (!Array.isArray(m.content)) return m;
+    return {
+      ...m,
+      content: m.content.map((p) =>
+        p?.type === "image_url" ? { type: "text", text: "[gambar dilampirkan lewat read_image]" } : p
+      ),
+    };
+  });
+}
+
 export async function saveSession(session) {
   await fs.mkdir(SESSION_DIR, { recursive: true, mode: 0o700 });
-  const data = { ...session, updatedAt: new Date().toISOString() };
+  const data = {
+    ...session,
+    messages: stripImages(session.messages),
+    updatedAt: new Date().toISOString(),
+  };
   await fs.writeFile(fileOf(data.id), JSON.stringify(data, null, 2) + "\n", { encoding: "utf8", mode: 0o600 });
   return data;
 }

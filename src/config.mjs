@@ -12,6 +12,8 @@ for (const [key, val] of Object.entries(process.env)) {
 export const HOME_DIR = process.env.VKAGENT_AI_HOME || path.join(os.homedir(), ".vkagent-ai");
 export const CONFIG_FILE = process.env.VKAGENT_AI_CONFIG || path.join(HOME_DIR, "config.json");
 export const SESSION_DIR = path.join(HOME_DIR, "sessions");
+export const SKILLS_DIR = path.join(HOME_DIR, "skills");
+export const MEMORY_DIR = path.join(HOME_DIR, "memory");
 export const LEGACY_HOME_DIR = path.join(os.homedir(), ".vkagent-cli");
 
 /** Pindahkan config + sesi dari ~/.vkagent-cli ke ~/.vkagent-ai sekali saja. */
@@ -50,6 +52,15 @@ export const DEFAULTS = {
   policy: "auto",
   // true = versi baru langsung dipasang otomatis di latar belakang saat ketahuan.
   autoUpdate: false,
+  // web_search (P0). Provider default: tavily. Tanpa searchApiKey tool nonaktif.
+  searchProvider: "tavily",
+  searchApiKey: "",
+  // Override endpoint pencarian (opsional). Kosong = endpoint bawaan provider.
+  searchEndpoint: "",
+  // P1: read_image (kirim image_url base64 ke model vision). false = read_image nonaktif.
+  vision: true,
+  // P1: ringkasan konteks otomatis kalau riwayat sesi > N pesan (jadi 1 pesan summary).
+  summaryThreshold: 40,
 };
 
 export const ENV_MAP = {
@@ -58,11 +69,12 @@ export const ENV_MAP = {
   model: "VKAGENT_AI_MODEL",
   workdir: "VKAGENT_AI_WORKDIR",
   siteUrl: "VKAGENT_AI_SITE",
+  searchApiKey: "VKAGENT_AI_SEARCH_API_KEY",
   cliToken: "VKAGENT_AI_TOKEN",
 };
 
 // Token login tidak boleh pernah dicetak utuh ke layar/log.
-export const SECRET_FIELDS = ["cred", "cliToken"];
+export const SECRET_FIELDS = ["cred", "cliToken", "searchApiKey"];
 
 export const FIELDS = Object.keys(DEFAULTS);
 
@@ -93,6 +105,11 @@ export async function loadConfig() {
   cfg.allowBash = cfg.allowBash !== false;
   cfg.policy = cfg.policy === "ask" ? "ask" : "auto";
   cfg.autoUpdate = cfg.autoUpdate === true;
+  cfg.searchProvider = str(cfg.searchProvider).toLowerCase() || "tavily";
+  cfg.searchApiKey = str(cfg.searchApiKey);
+  cfg.searchEndpoint = str(cfg.searchEndpoint).replace(/\/+$/, "");
+  cfg.vision = !(cfg.vision === false || ["false", "0", "off"].includes(str(cfg.vision).toLowerCase()));
+  cfg.summaryThreshold = Math.max(2, Math.min(400, Number(cfg.summaryThreshold) || 40));
   cfg.workdir = path.resolve(str(cfg.workdir) || process.cwd());
   cfg.models = (Array.isArray(cfg.models) ? cfg.models : [])
     .filter((m) => m && typeof m === "object")
@@ -140,6 +157,10 @@ export function publicConfig(cfg) {
     allowBash: cfg.allowBash,
     policy: cfg.policy,
     autoUpdate: cfg.autoUpdate,
+    searchProvider: cfg.searchProvider,
+    searchConfigured: Boolean(cfg.searchApiKey),
+    vision: cfg.vision,
+    summaryThreshold: cfg.summaryThreshold,
     configFile: CONFIG_FILE,
   };
 }

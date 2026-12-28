@@ -38,6 +38,24 @@ export function labelForTool(name, args = {}) {
       return { verb: "Searched", detail: first(a.pattern || a.query || ""), icon: "run" };
     case "list_dir":
       return { verb: "Listed", detail: first(a.path || a.dir || "."), icon: "run" };
+    case "glob":
+      return { verb: "Globbed", detail: first(a.pattern || ""), icon: "run" };
+    case "todo":
+      return { verb: "Todo", detail: first([a.action || "list", a.text || a.id || ""].join(" ")), icon: "run" };
+    case "web_fetch":
+      return { verb: "Fetched", detail: first(a.url || ""), icon: "run" };
+    case "web_search":
+      return { verb: "Searched web", detail: first(a.query || ""), icon: "run" };
+    case "skill":
+      return { verb: "Skill", detail: first([a.action || "list", a.name || ""].join(" ")), icon: "run" };
+    case "memory_save":
+      return { verb: "Memory saved", detail: first(a.name || a.content || ""), icon: "run" };
+    case "memory_list":
+      return { verb: "Memory list", detail: "", icon: "run" };
+    case "memory_read":
+      return { verb: "Memory read", detail: first(a.name || ""), icon: "run" };
+    case "read_image":
+      return { verb: "Read image", detail: first(a.path || ""), icon: "run" };
     default:
       return { verb: String(name || "tool"), detail: first(JSON.stringify(a ?? {})), icon: "run" };
   }
@@ -134,7 +152,7 @@ export function collapsibleEntries(entries) {
 
 export const SLASH_COMMANDS = [
   { cmd: "/help", desc: "tampilkan bantuan & daftar tombol" },
-  { cmd: "/model", desc: "lihat / ganti model · /model refresh ambil ulang daftar", arg: true },
+  { cmd: "/model", desc: "lihat / ganti model (daftar aktif ikut web) · /model refresh paksa ambil ulang", arg: true },
   { cmd: "/cwd", desc: "lihat / ganti direktori kerja sesi", arg: true },
   { cmd: "/session", desc: "info sesi yang sedang berjalan" },
   { cmd: "/clear", desc: "reset riwayat percakapan (sesi baru)" },

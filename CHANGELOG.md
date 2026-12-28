@@ -2,6 +2,95 @@
 
 Semua perubahan penting paket `vkagent-ai`.
 
+## [1.7.0] — 2026-12-29
+
+WAJIB UPDATE: CLI yang belum diperbarui tidak bisa mengakses daftar model di web VK Agent 2.0.
+
+- Situs akun (`vkagent-site`) menolak `GET /api/cli/config` dengan **HTTP 426** (`code:
+  cli_outdated`) kalau header `x-vkagent-version` kosong atau lebih rendah dari versi di
+  `data/cli-release.json`. Pesan: "Update tersedia — silakan perbarui vkagent-cli pada device
+  Anda (terpasang vX, terbaru vY). Jalankan: vkagent-ai update".
+- Panel model VK Agent 2.0 (`GET /api/vkagent/config` di webapp) punya pengecekan yang sama
+  (versi minimum dibaca dari `webapp/data/vkagent-cli-min-version.json`, header
+  `x-vkagent-version` diteruskan situs akun) → 426 untuk CLI versi lama.
+- CLI (`src/version.mjs`): versi resmi `CLI_VERSION`, semua request ke situs akun mengirim
+  `x-vkagent-version`. 426 → `code: cli_outdated`, pesan update, daftar model di `/model` tidak
+  ditampilkan (cache tidak dihapus).
+- Gerbang wajib-update di `bin/vkagent-ai.mjs`: sebelum `repl`/`run`/`exec`/`continue` CLI cek
+  rilis terbaru; kalau ketinggalan versi → pesan update + exit 1. Bisa dimatikan untuk
+  pengujian lewat `VKAGENT_AI_NO_UPDATE_GATE=1`.
+- Uji baru: `test/models.mjs` (header versi + 426 tidak menghapus cache) dan `test/update.mjs`
+  (perintah diblokir dengan pesan update saat versi tertinggal).
+
+## [1.6.0] — 2026-12-29
+
+Fix `/model` menampilkan model yang sudah dinonaktifkan di web VK Agent 2.0:
+
+- `/model` (tanpa argumen, mode TUI maupun baris-per-baris) sekarang menarik ulang daftar
+  model aktif dari web (`GET {siteUrl}/api/cli/config`) sebelum mencetak daftar, lalu menyimpan
+  hasilnya ke `config.json`. Model yang centangnya dilepas di panel Configuration → Model
+  langsung hilang dari daftar, dan model aktifnya mengikuti pilihan web.
+- Kalau web tidak bisa dihubungi / token dicabut / panel kosong, `/model` tetap menampilkan
+  daftar cache dan menyebut alasannya (`daftar tersimpan — gagal sinkron dari web: …`).
+- Helper baru `refreshActiveModels()` di `src/repl.mjs` dipakai bersama TUI + mode plain.
+- Uji baru `test/models.mjs` (6 uji): cache 3 model → web 1 model aktif → `/model` 1 model,
+  sudah tersimpan di config, ikut berubah saat web mengaktifkan 2 model, dan tidak menghapus
+  cache saat web error.
+
+## [1.5.0] — 2026-12-29
+
+P1 rencana tools & skills vkagent-ai (daya ingat & keahlian):
+
+- **Skills** (`src/skills.mjs`): `SKILL.md` dibaca dari `~/.vkagent-ai/skills/<nama>/SKILL.md`
+  dan `<workdir>/.vkagent-ai/skills/<nama>/SKILL.md` (proyek menimpa global). Daftar ringkas
+  (nama + deskripsi dari frontmatter) masuk system prompt; isi lengkap dimuat on-demand lewat
+  tool `skill` (`action=list` / `action=read` + `name`). Guard: nama dengan path/traversal,
+  diawali titik, atau nama kredensial (`DENY`/`SENSITIVE_NAMES`) ditolak; symlink keluar folder
+  skill ditolak; `SKILL.md` maks 512 KB dan isi dipotong 24 KB.
+- **Memory** (`src/memory.mjs`): fakta proyek/preferensi user di `~/.vkagent-ai/memory/*.md`.
+  Tool baru `memory_save` (`name`, `content`, `mode: append|replace`, anti-duplikat, file maks
+  64 KB), `memory_list`, `memory_read`. Ringkasan memori (maks 2 KB, bukan dump) disuntik ke
+  system prompt. Guard nama sama dengan skills.
+- **`read_image`** (`src/tools.mjs`): baca PNG/JPEG di dalam workdir, deteksi MIME dari magic
+  bytes, kirim ke model sebagai `image_url` base64 (pesan user setelah hasil tool). Batas ukuran
+  file 2 MB (`MAX_IMAGE_BYTES`), hanya PNG/JPEG, path lewat guard workdir/symlink/kredensial.
+  Bisa dimatikan lewat `config set vision false` (tool menjawab jelas bahwa nonaktif). Base64
+  tidak dicetak ke output teks tool dan tidak disimpan ke `session.json`.
+- **Ringkasan konteks otomatis** (`src/agent.mjs`): kalau riwayat sesi > `summaryThreshold`
+  pesan (config baru, default 40), riwayat diringkas lewat LLM (fallback lokal bila gagal)
+  menjadi 1 pesan summary `[Ringkasan riwayat sesi sebelumnya]`; field `summary` ikut tersimpan
+  di `session.json` dan dipakai di sesi berikutnya.
+- Config baru: `vision` (default `true`), `summaryThreshold` (default `40`), keduanya tampil di
+  `config show`. Label TUI untuk tool baru (`src/tui.mjs`).
+- Test baru di `test/run.mjs`: skills (daftar ringkas di prompt + isi on-demand + guard nama),
+  memory (save/list/read, dedupe, replace, guard, ringkasan ≤ 2 KB masuk prompt), `read_image`
+  (image_url base64, batas ukuran, non-gambar, vision=false, kredensial), dan ringkasan konteks
+  otomatis (riwayat > N → 1 pesan summary + tersimpan di sesi).
+
+## [1.4.0] — 2026-12-29
+
+P0 rencana tools & skills vkagent-ai (fondasi agent):
+
+- **AGENTS.md**: dibaca otomatis dari workdir (maks 8 KB, dipotong dengan penanda) dan
+  disisipkan ke system prompt; system prompt dasar tetap ada.
+- **Tool `glob`**: cari file dengan pola (`**/*.js`, `{a,b}`), menghormati `.gitignore`
+  sederhana; file kredensial (`DENY`/`SENSITIVE_NAMES`) tetap diblokir.
+- **Tool `todo`**: rencana kerja per sesi (`add`/`toggle`/`list`), tersimpan di
+  `todos` pada `session.json` dan dilanjutkan di sesi berikutnya.
+- **Tool `web_fetch`**: hanya http/https, menolak alamat internal (`localhost`, `127.x`,
+  `10.x`, `172.16-31.x`, `192.168.x`, `169.254.x`, `::1`, plus cek hasil DNS), timeout,
+  maksimal redirect 4, hasil teks dipotong ~20 KB.
+- **Tool `web_search`**: provider default `tavily` (bisa `brave`/endpoint kustom lewat
+  `searchEndpoint`). API key dari config (`searchApiKey` / env `VKAGENT_AI_SEARCH_API_KEY`),
+  dimasking di `config show` dan tidak pernah masuk prompt/log/output tool. Tanpa key,
+  tool menjawab jelas bahwa `web_search` nonaktif.
+- **Eksekusi tool paralel**: semua panggilan tool dalam satu langkah yang saling lepas
+  dijalankan dengan `Promise.all`; `approve` tetap dipanggil berurutan dan pesan tool
+  disusun urut sesuai `tool_call_id`.
+- `SYSTEM_PROMPT` menyebut tool baru; guard path/symlink/kredensial lama dipertahankan.
+- Test baru di `test/run.mjs` untuk AGENTS.md, glob, todo (+persist), web_fetch/web_search,
+  dan eksekusi paralel.
+
 ## [1.3.0] — 2026-12-28
 
 Rebranding penuh `vkagent-cli` -> `vkagent-ai`: nama paket npm, perintah terminal, folder

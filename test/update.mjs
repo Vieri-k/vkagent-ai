@@ -32,6 +32,10 @@ await fs.writeFile(path.join(buildDir, "package.json"), JSON.stringify(pkgJson, 
 const binFile = path.join(buildDir, "bin", "vkagent-ai.mjs");
 const binSrc = await fs.readFile(binFile, "utf8");
 await fs.writeFile(binFile, binSrc.replace(/const VERSION = "[^"]+";/, 'const VERSION = "9.9.9";'));
+// Versi resmi ada di src/version.mjs -> ikut dinaikkan ke 9.9.9.
+const verFile = path.join(buildDir, "src", "version.mjs");
+const verSrc = await fs.readFile(verFile, "utf8");
+await fs.writeFile(verFile, verSrc.replace(/CLI_VERSION = "[^"]+"/, 'CLI_VERSION = "9.9.9"'));
 
 const { stdout: packOut } = await execFileP("npm", ["pack", "--silent"], { cwd: buildDir });
 const tgzName = packOut.trim().split("\n").pop().trim();
@@ -142,6 +146,14 @@ await test("update kedua: sudah versi terbaru", async () => {
   const r = await run(["update", "--auto"], installedBin);
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /Sudah versi terbaru/);
+});
+
+await test("CLI ketinggalan versi: perintah diblokir dengan pesan update", async () => {
+  const r = await run(["run", "halo"]);
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /Update tersedia — silakan perbarui vkagent-cli pada device Anda/);
+  assert.match(r.stderr, /vkagent-ai update/);
+  assert.doesNotMatch(r.stdout, /halo/);
 });
 
 await test("versi terpasang (1.1.3) < 9.9.9 terdeteksi lebih lama", async () => {

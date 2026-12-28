@@ -6,6 +6,7 @@ import { cleanHistory, latestSession, newSessionId, saveSession, sessionExists }
 import { SLASH_COMMANDS, Tui, labelForTool } from "./tui.mjs";
 import { plainLine } from "./theme.mjs";
 import { rawRestore } from "./screen.mjs";
+import { OUTDATED_CODE } from "./version.mjs";
 
 /** Hapus token akun dari config lokal (dipakai saat sesi ditolak server). */
 async function clearLocalToken(cfg) {
@@ -121,7 +122,7 @@ export async function persistSession(session, save = saveSession) {
 const HELP = `Perintah dalam REPL:
   /help              tampilkan bantuan ini
   /cwd [path]        lihat / ganti direktori kerja sesi
-  /model [nama|no]   lihat / ganti model (nama atau nomor urut daftar)
+  /model [nama|no]   lihat / ganti model (daftar aktif diambil ulang dari web)
   /model refresh     ambil ulang daftar model dari web VK Agent
   /clear             reset riwayat percakapan (sesi baru)
   /session           info sesi yang sedang berjalan
@@ -165,6 +166,32 @@ export function entriesFromHistory(messages = []) {
     }
   }
   return out;
+}
+
+/**
+ * Tarik daftar model AKTIF dari panel web VK Agent (Configuration > Model) lalu simpan ke
+ * config.json. Dipakai `/model` supaya daftar yang tampil selalu sama dengan web; kalau
+ * gagal (offline/token dicabut) pemanggil tetap memakai cache `cfg.models`.
+ * @returns {Promise<{ok: boolean, count?: number, model?: string, error?: string}>}
+ */
+export async function refreshActiveModels(cfg, { timeoutMs = 4000 } = {}) {
+  if (!cfg.siteUrl) return { ok: false, error: "siteUrl kosong" };
+  if (!cfg.cliToken) return { ok: false, error: "belum login" };
+  const [{ fetchCliConfig }, { loadConfig }] = await Promise.all([import("./auth.mjs"), import("./config.mjs")]);
+  const res = await fetchCliConfig({ siteUrl: cfg.siteUrl, token: cfg.cliToken, timeoutMs });
+  if (!res.ok) return { ok: false, code: res.code, error: res.error || "tidak diketahui" };
+  const names = res.models.map((m) => m.model).filter(Boolean);
+  if (!names.length) return { ok: false, error: "daftar model aktif di web kosong" };
+  const keep = names.includes(res.model) ? res.model : names.includes(cfg.model) ? cfg.model : names[0];
+  await saveConfig({
+    baseUrl: res.baseUrl || cfg.baseUrl,
+    cred: res.cred || cfg.cred,
+    models: res.models,
+    model: keep,
+  });
+  const fresh = await loadConfig();
+  Object.assign(cfg, { baseUrl: fresh.baseUrl, cred: fresh.cred, model: fresh.model, models: fresh.models });
+  return { ok: true, count: fresh.models.length, model: fresh.model };
 }
 
 function modelInfo(cfg) {
@@ -303,7 +330,7 @@ async function startTuiRepl({ cfg, resume, policy, version, splashDone }) {
           const [{ fetchCliConfig }, { saveConfig, loadConfig }] = await Promise.all([import("./auth.mjs"), import("./config.mjs")]);
           const res = await fetchCliConfig({ siteUrl: cfg.siteUrl, token: cfg.cliToken });
           if (!res.ok) {
-            tui.add({ kind: "error", text: "Gagal ambil daftar model: " + (res.error || "tidak diketahui") });
+            tui.add({ kind: "error", text: (res.code === OUTDATED_CODE ? "" : "Gagal ambil daftar model: ") + (res.error || "tidak diketahui") });
             return true;
           }
           const names = res.models.map((m) => m.model);
@@ -320,15 +347,27 @@ async function startTuiRepl({ cfg, resume, policy, version, splashDone }) {
         }
         return true;
       }
-      const list = Array.isArray(cfg.models) ? cfg.models : [];
       if (!next) {
+        const synced = await refreshActiveModels(cfg);
+        const list = Array.isArray(cfg.models) ? cfg.models : [];
         const rows = list.map((m, i) => {
           const label = m.name && m.name !== m.model ? `${m.name} (${m.model})` : m.model;
           return `  ${m.model === cfg.model ? "*" : " "} ${i + 1}. ${label}`;
         });
-        tui.add({ kind: "info", text: ["model aktif: " + cfg.model, ...rows].join("\n") });
+        if (synced.code === OUTDATED_CODE) {
+          // CLI ketinggalan versi: daftar model tidak ditampilkan sampai di-update.
+          tui.add({ kind: "error", text: synced.error });
+          refreshStatus();
+          return true;
+        }
+        const note = synced.ok
+          ? `${synced.count} model aktif (sinkron dari web)`
+          : `daftar tersimpan — gagal sinkron dari web: ${synced.error}`;
+        tui.add({ kind: "info", text: ["model aktif: " + cfg.model, ...rows, note].join("\n") });
+        refreshStatus();
         return true;
       }
+      const list = Array.isArray(cfg.models) ? cfg.models : [];
       const byIndex = /^\d+$/.test(next) ? list[Number(next) - 1] : null;
       const hit = byIndex || list.find((m) => m.model === next || m.name === next);
       if (hit) {
@@ -386,6 +425,7 @@ async function startTuiRepl({ cfg, resume, policy, version, splashDone }) {
         prompt: text,
         cfg,
         history: cleanHistory(session.messages),
+        todos: session.todos || [],
         approve,
         signal: controller.signal,
         onEvent: (ev) => {
@@ -449,6 +489,8 @@ async function startTuiRepl({ cfg, resume, policy, version, splashDone }) {
         model: cfg.model,
         title: session.title || text.slice(0, 80),
         messages: result.messages,
+        todos: result.todos || session.todos || [],
+        summary: result.summary || session.summary || "",
       };
       const wrote = await persistSession(session);
       if (wrote.saved) savedOnce = true;
@@ -570,7 +612,7 @@ async function startPlainRepl({ cfg, resume, policy }) {
           const [{ fetchCliConfig }, { saveConfig, loadConfig }] = await Promise.all([import("./auth.mjs"), import("./config.mjs")]);
           const res = await fetchCliConfig({ siteUrl: cfg.siteUrl, token: cfg.cliToken });
           if (!res.ok) {
-            console.log("Gagal ambil daftar model: " + (res.error || "tidak diketahui"));
+            console.log((res.code === OUTDATED_CODE ? "" : "Gagal ambil daftar model: ") + (res.error || "tidak diketahui"));
             return;
           }
           const names = res.models.map((m) => m.model);
@@ -584,8 +626,13 @@ async function startPlainRepl({ cfg, resume, policy }) {
         }
         return;
       }
-      const list = Array.isArray(cfg.models) ? cfg.models : [];
       if (!next) {
+        const synced = await refreshActiveModels(cfg);
+        if (synced.code === OUTDATED_CODE) {
+          console.log(synced.error);
+          return;
+        }
+        const list = Array.isArray(cfg.models) ? cfg.models : [];
         if (list.length > 1) {
           console.log("model aktif:");
           list.forEach((m, i) => {
@@ -594,8 +641,14 @@ async function startPlainRepl({ cfg, resume, policy }) {
           });
         }
         console.log("model: " + cfg.model);
+        console.log(
+          synced.ok
+            ? `${synced.count} model aktif (sinkron dari web)`
+            : `daftar tersimpan — gagal sinkron dari web: ${synced.error}`
+        );
         return;
       }
+      const list = Array.isArray(cfg.models) ? cfg.models : [];
       const byIndex = /^\d+$/.test(next) ? list[Number(next) - 1] : null;
       const hit = byIndex || list.find((m) => m.model === next || m.name === next);
       if (hit) {
@@ -637,6 +690,7 @@ async function startPlainRepl({ cfg, resume, policy }) {
         prompt: text,
         cfg,
         history: cleanHistory(session.messages),
+        todos: session.todos || [],
         approve,
         onEvent: (ev) => {
           if (ev.type === "delta") {
@@ -661,6 +715,8 @@ async function startPlainRepl({ cfg, resume, policy }) {
         model: cfg.model,
         title: session.title || text.slice(0, 80),
         messages: result.messages,
+        todos: result.todos || session.todos || [],
+        summary: result.summary || session.summary || "",
       };
       await saveSession(session).catch(() => {});
       console.log(`  (${result.steps} langkah, ${result.usage.total} token)`);
