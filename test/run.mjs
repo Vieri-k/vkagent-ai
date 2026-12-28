@@ -1,5 +1,5 @@
 /**
- * Uji end-to-end vkagent-cli tanpa API luar:
+ * Uji end-to-end vkagent-ai tanpa API luar:
  *   1) mock upstream OpenAI-compatible (SSE stream + tool_calls)
  *   2) init -> config mode 600
  *   3) run  -> tool write_file + edit_file + grep, file benar-benar berubah
@@ -18,8 +18,8 @@ import { promisify } from "node:util";
 
 const execFileP = promisify(execFile);
 const here = path.dirname(fileURLToPath(import.meta.url));
-const bin = path.join(here, "..", "bin", "vkagent-cli.mjs");
-const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "vkagent-cli-test-"));
+const bin = path.join(here, "..", "bin", "vkagent-ai.mjs");
+const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "vkagent-ai-test-"));
 const cfgPath = path.join(tmp, "config.json");
 const home = path.join(tmp, "home");
 const projectDir = path.join(tmp, "proyek");
@@ -81,7 +81,7 @@ const upstream = http.createServer(async (req, res) => {
 await new Promise((resolve) => upstream.listen(0, "127.0.0.1", resolve));
 const baseUrl = `http://127.0.0.1:${upstream.address().port}/v1`;
 
-const env = { ...process.env, VKAGENT_CLI_CONFIG: cfgPath, VKAGENT_CLI_HOME: home };
+const env = { ...process.env, VKAGENT_AI_CONFIG: cfgPath, VKAGENT_AI_HOME: home };
 // stdin selalu ditutup (EOF) supaya perintah yang membuka REPL (mis. `continue`) tidak menggantung.
 const cli = (args, extra = {}) =>
   new Promise((resolve, reject) => {
@@ -93,7 +93,7 @@ const cli = (args, extra = {}) =>
     child.on("error", reject);
     child.on("close", (code) => {
       if (code === 0) resolve({ stdout, stderr, code });
-      else reject(Object.assign(new Error(`vkagent-cli ${args.join(" ")} keluar dengan kode ${code}`), { stdout, stderr, code }));
+      else reject(Object.assign(new Error(`vkagent-ai ${args.join(" ")} keluar dengan kode ${code}`), { stdout, stderr, code }));
     });
   });
 
@@ -161,7 +161,7 @@ console.log("OK  sessions: list, show, rm jalan");
 // 5b) lanjutkan sesi TERTENTU: --session <id> [continue|run]
 await cli(["run", "sesi untuk diuji lanjut", "--quiet"]);
 const list2 = (await cli(["sessions", "list"])).stdout;
-assert.match(list2, /Lanjutkan sesi: vkagent-cli --session <id> continue/);
+assert.match(list2, /Lanjutkan sesi: vkagent-ai --session <id> continue/);
 const sid2 = list2.split(/\s+/)[0];
 const sesiBefore = JSON.parse(await fs.readFile(path.join(home, "sessions", sid2 + ".json"), "utf8"));
 const cont = await cli(["--session", sid2.slice(0, 8), "continue"]);
@@ -268,7 +268,7 @@ assert.match(unKeep.stdout, /token perangkat dicabut di server/);
 assert.ok(await fs.stat(cfgPath).then(() => true), "--keep-data harus mempertahankan config");
 
 const unFull = await cli(["uninstall", "--yes"]);
-assert.match(unFull.stdout, /npm uninstall -g vkagent-cli/);
+assert.match(unFull.stdout, /npm uninstall -g vkagent-ai/);
 await assert.rejects(fs.access(cfgPath), "config harus terhapus setelah uninstall");
 await assert.rejects(fs.access(path.join(home, "sessions")), "folder sesi harus terhapus setelah uninstall");
 console.log("OK  uninstall: tanpa --yes ditolak (2), --keep-data cabut token saja, --yes hapus config + sesi");
@@ -284,7 +284,7 @@ await fs.writeFile(
     'if [ "$1" = "prefix" ]; then echo /usr; exit 0; fi',
     'echo "npm error code EACCES" >&2',
     'echo "npm error syscall rename" >&2',
-    'echo "npm error Error: EACCES: permission denied, rename /usr/lib/node_modules/vkagent-cli" >&2',
+    'echo "npm error Error: EACCES: permission denied, rename /usr/lib/node_modules/vkagent-ai" >&2',
     "exit 1",
   ].join("\n") + "\n",
   { mode: 0o755 }
@@ -294,8 +294,8 @@ const unPerm = await cli(["uninstall", "--yes", "--purge"], { env: { ...env, PAT
   (e) => ({ code: e.code, out: String(e.stdout || "") + String(e.stderr || "") })
 );
 assert.equal(unPerm.code, 1, "purge gagal karena EACCES harus keluar 1");
-assert.match(unPerm.out, /sudo npm uninstall -g vkagent-cli/, "pesan harus menyarankan sudo npm uninstall");
-assert.match(unPerm.out, /sudo rm -rf \/usr\/lib\/node_modules\/vkagent-cli/, "pesan harus memberi path hapus manual");
+assert.match(unPerm.out, /sudo npm uninstall -g vkagent-ai/, "pesan harus menyarankan sudo npm uninstall");
+assert.match(unPerm.out, /sudo rm -rf \/usr\/lib\/node_modules\/vkagent-ai/, "pesan harus memberi path hapus manual");
 console.log("OK  uninstall --purge EACCES: pesan menunjuk sudo npm uninstall + hapus manual (exit 1)");
 
 console.log(`\nSEMUA UJI LULUS (${upstreamCalls} panggilan upstream)`);

@@ -2,17 +2,40 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-export const HOME_DIR = process.env.VKAGENT_CLI_HOME || path.join(os.homedir(), ".vkagent-cli");
-export const CONFIG_FILE = process.env.VKAGENT_CLI_CONFIG || path.join(HOME_DIR, "config.json");
+// Kompatibilitas nama lama: env VKAGENT_CLI_* tetap dihormati.
+for (const [key, val] of Object.entries(process.env)) {
+  if (key.startsWith("VKAGENT_CLI_") && !process.env["VKAGENT_AI_" + key.slice(12)]) {
+    process.env["VKAGENT_AI_" + key.slice(12)] = val;
+  }
+}
+
+export const HOME_DIR = process.env.VKAGENT_AI_HOME || path.join(os.homedir(), ".vkagent-ai");
+export const CONFIG_FILE = process.env.VKAGENT_AI_CONFIG || path.join(HOME_DIR, "config.json");
 export const SESSION_DIR = path.join(HOME_DIR, "sessions");
+export const LEGACY_HOME_DIR = path.join(os.homedir(), ".vkagent-cli");
+
+/** Pindahkan config + sesi dari ~/.vkagent-cli ke ~/.vkagent-ai sekali saja. */
+async function migrateLegacyHome() {
+  if (process.env.VKAGENT_AI_HOME || process.env.VKAGENT_AI_CONFIG) return;
+  try {
+    await fs.access(CONFIG_FILE);
+    return;
+  } catch {}
+  try {
+    const raw = await fs.readFile(path.join(LEGACY_HOME_DIR, "config.json"), "utf8");
+    await fs.mkdir(HOME_DIR, { recursive: true, mode: 0o700 });
+    await fs.writeFile(CONFIG_FILE, raw, { encoding: "utf8", mode: 0o600 });
+    await fs.cp(path.join(LEGACY_HOME_DIR, "sessions"), SESSION_DIR, { recursive: true }).catch(() => {});
+  } catch {}
+}
 
 export const DEFAULTS = {
-  // Tanpa endpoint default: wajib diisi pengguna (--base-url / VKAGENT_CLI_BASE_URL / config set).
+  // Tanpa endpoint default: wajib diisi pengguna (--base-url / VKAGENT_AI_BASE_URL / config set).
   baseUrl: "",
   // Situs login akun (device flow: /device?code=...). Default = situs dev vkagent-ai.
-  // Untuk produksi (domain .id/.com) cukup timpa: --site <url> / VKAGENT_CLI_SITE / config set siteUrl.
+  // Untuk produksi (domain .id/.com) cukup timpa: --site <url> / VKAGENT_AI_SITE / config set siteUrl.
   siteUrl: "https://vkagent-ai.vieni.my.id",
-  // Token akun hasil `vkagent-cli login` (vk_live_...). Wajib ada sebelum run/exec/repl/doctor.
+  // Token akun hasil `vkagent-ai login` (vk_live_...). Wajib ada sebelum run/exec/repl/doctor.
   cliToken: "",
   cliTokenExpiresAt: "",
   account: "",
@@ -30,12 +53,12 @@ export const DEFAULTS = {
 };
 
 export const ENV_MAP = {
-  baseUrl: "VKAGENT_CLI_BASE_URL",
-  cred: "VKAGENT_CLI_CRED",
-  model: "VKAGENT_CLI_MODEL",
-  workdir: "VKAGENT_CLI_WORKDIR",
-  siteUrl: "VKAGENT_CLI_SITE",
-  cliToken: "VKAGENT_CLI_TOKEN",
+  baseUrl: "VKAGENT_AI_BASE_URL",
+  cred: "VKAGENT_AI_CRED",
+  model: "VKAGENT_AI_MODEL",
+  workdir: "VKAGENT_AI_WORKDIR",
+  siteUrl: "VKAGENT_AI_SITE",
+  cliToken: "VKAGENT_AI_TOKEN",
 };
 
 // Token login tidak boleh pernah dicetak utuh ke layar/log.
@@ -49,6 +72,7 @@ function str(v) {
 
 export async function loadConfig() {
   let cfg = { ...DEFAULTS };
+  await migrateLegacyHome();
   try {
     const raw = JSON.parse(await fs.readFile(CONFIG_FILE, "utf8"));
     cfg = { ...cfg, ...(raw || {}) };

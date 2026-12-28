@@ -32,7 +32,7 @@ export async function loadSession(id) {
 export async function findSession(id) {
   const want = String(id || "").trim();
   if (!want) {
-    return { error: "Id sesi kosong. Contoh: vkagent-cli --session 20261227-221711-k6qj continue", code: 2 };
+    return { error: "Id sesi kosong. Contoh: vkagent-ai --session 20261227-221711-k6qj continue", code: 2 };
   }
   const items = await listSessions();
   const exact = items.find((s) => s.id === want);
@@ -50,8 +50,8 @@ export async function findSession(id) {
   }
   return {
     error:
-      `Sesi "${want}" tidak ditemukan. Lihat daftar: vkagent-cli sessions list ` +
-      "(sesi tanpa percakapan tidak disimpan; jalankan vkagent-cli lalu kirim satu pesan dulu).",
+      `Sesi "${want}" tidak ditemukan. Lihat daftar: vkagent-ai sessions list ` +
+      "(sesi tanpa percakapan tidak disimpan; jalankan vkagent-ai lalu kirim satu pesan dulu).",
     code: 1,
   };
 }

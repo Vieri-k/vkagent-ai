@@ -1,5 +1,5 @@
 /**
- * Tema warna + utilitas ukur lebar teks untuk TUI vkagent-cli.
+ * Tema warna + utilitas ukur lebar teks untuk TUI vkagent-ai.
  * Warna brand Vieni Corp: latar #0f172a, aksen indigo #6366f1, teks #f8fafc.
  * Kalau terminal tidak dukung truecolor, warna turun jadi bold/dim biasa.
  */

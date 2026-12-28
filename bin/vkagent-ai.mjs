@@ -15,45 +15,45 @@ import { runSplash, splashEnabled } from "../src/splash.mjs";
 import { loginScreenEnabled, startLoginView } from "../src/loginscreen.mjs";
 import { checkUpdate, clearUpdateCache, downloadTgz, installTgz } from "../src/update.mjs";
 
-const VERSION = "1.2.11";
+const VERSION = "1.3.0";
 
 const HELP = `VK Agent CLI v${VERSION} — coding agent terminal (OpenAI-compatible)
 
 Pemakaian:
-  vkagent-cli                         splash -> (bila belum login) layar login di terminal -> TUI
-  vkagent-cli login [--site <url>] [--device <nama>]   login akun (device flow); alias/back-compat, sama seperti di atas
+  vkagent-ai                         splash -> (bila belum login) layar login di terminal -> TUI
+  vkagent-ai login [--site <url>] [--device <nama>]   login akun (device flow); alias/back-compat, sama seperti di atas
                                                       --site opsional: default https://vkagent-ai.vieni.my.id
-  vkagent-cli whoami                  tampilkan akun yang sedang login
-  vkagent-cli logout                  cabut token akun di perangkat ini
-  vkagent-cli run "<tugas>"           sekali jalan, cetak jawaban akhir
-  vkagent-cli exec "<tugas>"          mode headless untuk agen CLI lain (--json = NDJSON event)
-  vkagent-cli continue                lanjutkan sesi terakhir di direktori kerja ini
-  vkagent-cli --session <id> continue lanjutkan sesi tertentu (id dari: vkagent-cli sessions list)
-  vkagent-cli --session <id>          buka terminal langsung di sesi itu
-  vkagent-cli --session <id> run "…"  sekali jalan dengan riwayat sesi itu
-  vkagent-cli init [--base-url <url>] [--key <kredensial>] [--model <nama>] [--workdir <dir>]
-  vkagent-cli config [show | set <field> <nilai> | sync]
+  vkagent-ai whoami                  tampilkan akun yang sedang login
+  vkagent-ai logout                  cabut token akun di perangkat ini
+  vkagent-ai run "<tugas>"           sekali jalan, cetak jawaban akhir
+  vkagent-ai exec "<tugas>"          mode headless untuk agen CLI lain (--json = NDJSON event)
+  vkagent-ai continue                lanjutkan sesi terakhir di direktori kerja ini
+  vkagent-ai --session <id> continue lanjutkan sesi tertentu (id dari: vkagent-ai sessions list)
+  vkagent-ai --session <id>          buka terminal langsung di sesi itu
+  vkagent-ai --session <id> run "…"  sekali jalan dengan riwayat sesi itu
+  vkagent-ai init [--base-url <url>] [--key <kredensial>] [--model <nama>] [--workdir <dir>]
+  vkagent-ai config [show | set <field> <nilai> | sync]
                                       sync = ambil ulang baseUrl + daftar model dari web VK Agent
-  vkagent-cli sessions [list | show <id> | resume <id> | rm <id>]
-  vkagent-cli doctor [--ping]
-  vkagent-cli update [--auto] [--check] [--force]
+  vkagent-ai sessions [list | show <id> | resume <id> | rm <id>]
+  vkagent-ai doctor [--ping]
+  vkagent-ai update [--auto] [--check] [--force]
                                       cek versi terbaru + pasang sendiri (--auto = tanpa tanya)
-  vkagent-cli schema                  JSON tool manifest + format event (untuk integrasi)
-  vkagent-cli uninstall [--yes] [--keep-data] [--purge]
+  vkagent-ai schema                  JSON tool manifest + format event (untuk integrasi)
+  vkagent-ai uninstall [--yes] [--keep-data] [--purge]
                                       copot agent di perangkat ini: cabut token, hapus config + sesi
-  vkagent-cli version | help
+  vkagent-ai version | help
 
 Flag umum: --session <id> --continue --workdir <dir> --model <nama> --max-steps <n>
             --ask --yes --json --quiet --verbose
             --no-splash (langsung buka terminal tanpa loading screen)
             --no-login-screen (tampilkan URL + kode login sebagai baris teks biasa)
-            --plain (tanpa TUI — mode baris-per-baris, sama dengan VKAGENT_CLI_PLAIN=1)
+            --plain (tanpa TUI — mode baris-per-baris, sama dengan VKAGENT_AI_PLAIN=1)
             --alt-screen (TUI di layar alternatif; bawaan: digambar di layar utama)
             --keep-screen (biarkan isi transcript tetap di layar setelah /exit)
 Field config: ${FIELDS.join(", ")}
 Config file : ${CONFIG_FILE} (mode 600)
-Env         : VKAGENT_CLI_BASE_URL, VKAGENT_CLI_CRED, VKAGENT_CLI_MODEL, VKAGENT_CLI_WORKDIR,
-              VKAGENT_CLI_SITE, VKAGENT_CLI_TOKEN, VKAGENT_CLI_HOME, VKAGENT_CLI_CONFIG
+Env         : VKAGENT_AI_BASE_URL, VKAGENT_AI_CRED, VKAGENT_AI_MODEL, VKAGENT_AI_WORKDIR,
+              VKAGENT_AI_SITE, VKAGENT_AI_TOKEN, VKAGENT_AI_HOME, VKAGENT_AI_CONFIG
 `;
 
 function parseArgs(argv) {
@@ -89,7 +89,7 @@ async function applyCliFlags(cfg, flags) {
 
 function requireLogin(cfg) {
   if (loggedIn(cfg)) return true;
-  console.error("vkagent-cli belum login. Jalankan: vkagent-cli login");
+  console.error("vkagent-ai belum login. Jalankan: vkagent-ai login");
   process.exitCode = 1;
   return false;
 }
@@ -97,7 +97,7 @@ function requireLogin(cfg) {
 function sessionRevokedLine(reason) {
   return (
     `Sesi di perangkat ini sudah dicabut di web${reason ? ` (${reason})` : ""}. ` +
-    "Token lokal dihapus, silakan login ulang: vkagent-cli login"
+    "Token lokal dihapus, silakan login ulang: vkagent-ai login"
   );
 }
 
@@ -189,9 +189,9 @@ async function requireReady(cfg) {
   const sync = await syncModelConfig(cfg);
   if (sync.ok && ready(cfg)) return true;
   console.error(
-    "vkagent-cli belum lengkap." +
+    "vkagent-ai belum lengkap." +
       (sync.ok === false && sync.error ? ` Sinkron pengaturan model gagal: ${sync.error}.` : "") +
-      " Atur model di web VK Agent (Configuration > Model) lalu jalankan: vkagent-cli config sync"
+      " Atur model di web VK Agent (Configuration > Model) lalu jalankan: vkagent-ai config sync"
   );
   process.exitCode = 1;
   return false;
@@ -200,9 +200,9 @@ async function requireReady(cfg) {
 function loginFailMessage(status, error) {
   return (
     {
-      expired: "Kode login kedaluwarsa. Jalankan ulang: vkagent-cli login",
+      expired: "Kode login kedaluwarsa. Jalankan ulang: vkagent-ai login",
       denied: "Login ditolak di browser.",
-      consumed: "Kode ini sudah dipakai. Jalankan ulang: vkagent-cli login",
+      consumed: "Kode ini sudah dipakai. Jalankan ulang: vkagent-ai login",
       cancelled: "Login dibatalkan.",
       invalid: "Kode login tidak dikenal server.",
     }[status] || error || `Login gagal (${status}).`
@@ -219,11 +219,11 @@ async function performLogin(flags) {
   const cfg0 = await loadConfig();
   const siteUrl = String(flags.site || flags["site-url"] || cfg0.siteUrl || "").replace(/\/+$/, "");
   if (!siteUrl) {
-    console.error("siteUrl kosong. Jalankan: vkagent-cli (default https://vkagent-ai.vieni.my.id) atau --site <url-situs-akun>.");
+    console.error("siteUrl kosong. Jalankan: vkagent-ai (default https://vkagent-ai.vieni.my.id) atau --site <url-situs-akun>.");
     process.exitCode = 1;
     return { ok: false };
   }
-  const deviceName = String(flags.device || `vkagent-cli@${(await import("node:os")).hostname()}`).slice(0, 80);
+  const deviceName = String(flags.device || `vkagent-ai@${(await import("node:os")).hostname()}`).slice(0, 80);
   const useScreen = loginScreenEnabled({ flags });
 
   const ac = new AbortController();
@@ -339,7 +339,7 @@ async function ensureInteractiveLogin(cfg, flags, { splashOpts = {} } = {}) {
     const next = await applyCliFlags(res.cfg, flags);
     if (!ready(next)) {
       console.error(
-        "Belum lengkap: atur model vkagent-cli di web VK Agent (Configuration > Model), lalu jalankan: vkagent-cli config sync"
+        "Belum lengkap: atur model vkagent-ai di web VK Agent (Configuration > Model), lalu jalankan: vkagent-ai config sync"
       );
       process.exitCode = 1;
       return { ok: false, cfg: next, splashed };
@@ -351,9 +351,9 @@ async function ensureInteractiveLogin(cfg, flags, { splashOpts = {} } = {}) {
   const sync = await syncModelConfig(cfg);
   if (sync.ok && ready(cfg)) return { ok: true, cfg, splashed };
   console.error(
-    "vkagent-cli belum lengkap." +
+    "vkagent-ai belum lengkap." +
       (sync.ok === false && sync.error ? ` Sinkron pengaturan model gagal: ${sync.error}.` : "") +
-      " Atur model di web VK Agent (Configuration > Model) lalu jalankan: vkagent-cli config sync"
+      " Atur model di web VK Agent (Configuration > Model) lalu jalankan: vkagent-ai config sync"
   );
   process.exitCode = 1;
   return { ok: false, cfg, splashed };
@@ -364,7 +364,7 @@ async function cmdLogin(flags) {
   if (!res.ok) return;
   const cfg = res.cfg;
   if (!ready(cfg)) {
-    console.log("Belum lengkap: atur model vkagent-cli di web VK Agent (Configuration > Model), lalu jalankan: vkagent-cli config sync");
+    console.log("Belum lengkap: atur model vkagent-ai di web VK Agent (Configuration > Model), lalu jalankan: vkagent-ai config sync");
   } else if (process.stdin.isTTY && !flags["no-repl"]) {
     const c = applyCliFlags(cfg, flags);
     const splashed = await runBootSplash(c, flags);
@@ -378,7 +378,7 @@ async function cmdWhoami() {
   const me = await fetchMe({ siteUrl: cfg.siteUrl, token: cfg.cliToken });
   if (!me.ok) {
     await forgetLocalSession(cfg);
-    console.error(`Token tidak valid: ${me.reason}. Jalankan: vkagent-cli login`);
+    console.error(`Token tidak valid: ${me.reason}. Jalankan: vkagent-ai login`);
     process.exitCode = 1;
     return;
   }
@@ -401,12 +401,12 @@ async function cmdLogout() {
   if (cfg.cred === cfg.cliToken) patch.cred = "";
   await saveConfig(patch);
   console.log(res.ok ? "Token dicabut di server. Keluar dari akun." : "Token lokal dihapus (server tidak bisa dihubungi).");
-  // Sesi percakapan TIDAK dihapus saat logout: tetap ada di ~/.vkagent-cli/sessions
+  // Sesi percakapan TIDAK dihapus saat logout: tetap ada di ~/.vkagent-ai/sessions
   // supaya bisa dilanjutkan setelah login lagi.
   const kept = await listSessions().catch(() => []);
   if (kept.length) {
     console.log(`Sesi tersimpan: ${kept.length} (tidak dihapus).`);
-    console.log(`Setelah login lagi, lanjutkan dengan: vkagent-cli --session ${kept[0].id} continue`);
+    console.log(`Setelah login lagi, lanjutkan dengan: vkagent-ai --session ${kept[0].id} continue`);
   }
 }
 
@@ -418,8 +418,8 @@ function confirmLine(question) {
 /**
  * Copot agent di perangkat ini:
  *   1) cabut token akun di server (best effort — kalau offline, ingatkan cabut via halaman Akun)
- *   2) hapus config + riwayat sesi lokal (~/.vkagent-cli)
- *   3) opsional (--purge) copot paket global `npm uninstall -g vkagent-cli`
+ *   2) hapus config + riwayat sesi lokal (~/.vkagent-ai)
+ *   3) opsional (--purge) copot paket global `npm uninstall -g vkagent-ai`
  */
 async function cmdUninstall(flags) {
   const cfg = await loadConfig();
@@ -429,11 +429,11 @@ async function cmdUninstall(flags) {
 
   if (!yes) {
     if (!process.stdin.isTTY) {
-      console.error("vkagent-cli uninstall menghapus config & sesi lokal. Di non-TTY pakai --yes: vkagent-cli uninstall --yes");
+      console.error("vkagent-ai uninstall menghapus config & sesi lokal. Di non-TTY pakai --yes: vkagent-ai uninstall --yes");
       process.exitCode = 2;
       return;
     }
-    const ok = await confirmLine(`Copot vkagent-cli di perangkat ini? Config & sesi di ${HOME_DIR} akan dihapus. [y/N] `);
+    const ok = await confirmLine(`Copot vkagent-ai di perangkat ini? Config & sesi di ${HOME_DIR} akan dihapus. [y/N] `);
     if (!ok) {
       console.log("Dibatalkan.");
       return;
@@ -469,7 +469,7 @@ async function cmdUninstall(flags) {
   }
 
   // 3) paket global
-  const npmCmd = "npm uninstall -g vkagent-cli";
+  const npmCmd = "npm uninstall -g vkagent-ai";
   if (purge) {
     console.log("Mencopot paket global: " + npmCmd);
     const res = await removeGlobalPackage();
@@ -478,13 +478,13 @@ async function cmdUninstall(flags) {
       process.exitCode = 1;
       return;
     }
-    console.log(res.viaSudo ? "OK  paket global vkagent-cli dicopot (lewat sudo)" : "OK  paket global vkagent-cli dicopot");
+    console.log(res.viaSudo ? "OK  paket global vkagent-ai dicopot (lewat sudo)" : "OK  paket global vkagent-ai dicopot");
   } else {
     console.log("Langkah terakhir (paket global):\n  " + npmCmd);
     console.log("Kalau muncul EACCES (npm global milik root), pakai: sudo " + npmCmd);
-    console.log("Atau jalankan sekalian: vkagent-cli uninstall --yes --purge");
+    console.log("Atau jalankan sekalian: vkagent-ai uninstall --yes --purge");
   }
-  console.log("Selesai. Cek sisa: ls -la " + HOME_DIR + " ; which vkagent-cli");
+  console.log("Selesai. Cek sisa: ls -la " + HOME_DIR + " ; which vkagent-ai");
 }
 
 const execFileP = promisify(execFile);
@@ -510,20 +510,20 @@ function isPermissionError(err) {
 }
 
 /**
- * Copot paket global `vkagent-cli`.
+ * Copot paket global `vkagent-ai`.
  * Kalau npm global milik root (EACCES saat rename), coba `sudo` saat sesi TTY;
  * di non-TTY kembalikan alasannya supaya pemanggil bisa mencetak perintah sudo yang tepat.
  */
 async function removeGlobalPackage() {
   try {
-    await execFileP("npm", ["uninstall", "-g", "vkagent-cli"], { timeout: 120000 });
+    await execFileP("npm", ["uninstall", "-g", "vkagent-ai"], { timeout: 120000 });
     return { ok: true, viaSudo: false };
   } catch (err) {
     const perm = isPermissionError(err);
     if (perm && process.stdin.isTTY) {
-      console.log("    npm global milik root — mencoba dengan sudo: sudo npm uninstall -g vkagent-cli");
+      console.log("    npm global milik root — mencoba dengan sudo: sudo npm uninstall -g vkagent-ai");
       try {
-        await execFileP("sudo", ["npm", "uninstall", "-g", "vkagent-cli"], { timeout: 180000 });
+        await execFileP("sudo", ["npm", "uninstall", "-g", "vkagent-ai"], { timeout: 180000 });
         return { ok: true, viaSudo: true };
       } catch (err2) {
         return { ok: false, reason: "EACCES", detail: String(err2.stderr || err2.message || "").trim() };
@@ -536,20 +536,20 @@ async function removeGlobalPackage() {
 
 async function reportGlobalRemoveFailure(reason, detail) {
   const first = String(detail || "").split("\n").find((l) => l.trim()) || "npm gagal copot paket global";
-  console.error("!   gagal copot paket global vkagent-cli: " + first.trim());
+  console.error("!   gagal copot paket global vkagent-ai: " + first.trim());
   if (reason !== "EACCES") {
-    console.error("    Jalankan manual: npm uninstall -g vkagent-cli");
+    console.error("    Jalankan manual: npm uninstall -g vkagent-ai");
     return;
   }
   const gp = await npmGlobalPaths();
-  const pkgDir = gp.root ? path.join(gp.root, "vkagent-cli") : "$(npm root -g)/vkagent-cli";
-  const binLink = gp.bin ? path.join(gp.bin, "vkagent-cli") : "$(npm prefix -g)/bin/vkagent-cli";
+  const pkgDir = gp.root ? path.join(gp.root, "vkagent-ai") : "$(npm root -g)/vkagent-ai";
+  const binLink = gp.bin ? path.join(gp.bin, "vkagent-ai") : "$(npm prefix -g)/bin/vkagent-ai";
   console.error("    Sebab: folder paket global milik root, npm tidak boleh rename tanpa hak admin.");
   console.error("    Data lokal & token sudah dicabut; yang tersisa hanya paket global. Jalankan salah satu:");
-  console.error("      sudo npm uninstall -g vkagent-cli");
+  console.error("      sudo npm uninstall -g vkagent-ai");
   console.error("    Kalau sudo pun masih gagal (sisa folder npm), hapus manual lalu cek:");
   console.error("      sudo rm -rf " + pkgDir + " " + binLink);
-  console.error("      which vkagent-cli   # harus kosong");
+  console.error("      which vkagent-ai   # harus kosong");
 }
 
 async function cmdUpdate(flags) {
@@ -557,11 +557,11 @@ async function cmdUpdate(flags) {
   const siteUrl = String(flags.site || cfg.siteUrl || "").replace(/\/+$/, "");
   const auto = Boolean(flags.auto);
   if (!siteUrl) {
-    console.error("siteUrl kosong. Jalankan: vkagent-cli config set siteUrl https://vkagent-ai.vieni.my.id");
+    console.error("siteUrl kosong. Jalankan: vkagent-ai config set siteUrl https://vkagent-ai.vieni.my.id");
     process.exitCode = 1;
     return;
   }
-  console.log(`vkagent-cli terpasang: v${VERSION}`);
+  console.log(`vkagent-ai terpasang: v${VERSION}`);
   const res = await checkUpdate({ siteUrl, currentVersion: VERSION, force: true, timeoutMs: 8000 });
   if (!res.latest) {
     console.error("Gagal cek versi terbaru: " + (res.error || "server tidak menjawab"));
@@ -574,12 +574,12 @@ async function cmdUpdate(flags) {
     return;
   }
   if (flags.check) {
-    console.log(`Update tersedia: v${res.latest.version}. Jalankan: vkagent-cli update`);
+    console.log(`Update tersedia: v${res.latest.version}. Jalankan: vkagent-ai update`);
     return;
   }
   if (!auto) {
     if (!process.stdin.isTTY) {
-      console.error("Di non-TTY pakai --auto: vkagent-cli update --auto");
+      console.error("Di non-TTY pakai --auto: vkagent-ai update --auto");
       process.exitCode = 2;
       return;
     }
@@ -603,13 +603,13 @@ async function cmdUpdate(flags) {
     return;
   }
   await clearUpdateCache();
-  console.log(`OK  v${res.latest.version} terpasang (${inst.method}). Cek: vkagent-cli version`);
+  console.log(`OK  v${res.latest.version} terpasang (${inst.method}). Cek: vkagent-ai version`);
 }
 
 async function cmdInit(flags) {
   const patch = {};
   if (flags["base-url"]) patch.baseUrl = String(flags["base-url"]);
-  const cred = flags.key || process.env.VKAGENT_CLI_CRED;
+  const cred = flags.key || process.env.VKAGENT_AI_CRED;
   if (cred) patch.cred = String(cred);
   if (flags.model) patch.model = String(flags.model);
   if (flags.temperature) patch.temperature = Number(flags.temperature);
@@ -623,10 +623,10 @@ async function cmdInit(flags) {
   console.log(JSON.stringify(publicConfig(saved), null, 2));
   if (!ready(saved)) {
     console.log("\nBelum lengkap. Isi kredensial dengan:");
-    console.log("  vkagent-cli config set cred <nilai>");
-    console.log("  atau: VKAGENT_CLI_CRED=... vkagent-cli init");
+    console.log("  vkagent-ai config set cred <nilai>");
+    console.log("  atau: VKAGENT_AI_CRED=... vkagent-ai init");
   } else {
-    console.log("\nSiap dipakai: vkagent-cli");
+    console.log("\nSiap dipakai: vkagent-ai");
   }
 }
 
@@ -645,14 +645,14 @@ async function cmdConfig(args) {
     }
     console.log(`OK  ${result.count} model dari web, aktif: ${result.model}`);
     for (const m of cfg.models) console.log(`  ${m.model === result.model ? "*" : " "} ${m.name || m.model}`);
-    console.log("Ganti model: vkagent-cli config set model <nama>");
+    console.log("Ganti model: vkagent-ai config set model <nama>");
     return;
   }
   if (args[0] === "set") {
     const field = args[1];
     const value = args.slice(2).join(" ");
     if (!field || value === "") {
-      console.error("Pemakaian: vkagent-cli config set <field> <nilai>");
+      console.error("Pemakaian: vkagent-ai config set <field> <nilai>");
       process.exitCode = 2;
       return;
     }
@@ -669,7 +669,7 @@ async function cmdConfig(args) {
     console.log(`Tersimpan: ${field} = ${SECRET_FIELDS.includes(field) ? publicConfig(next)[field] : String(next[field])}`);
     return;
   }
-  console.error("Pemakaian: vkagent-cli config [show | set <field> <nilai> | sync]");
+  console.error("Pemakaian: vkagent-ai config [show | set <field> <nilai> | sync]");
   process.exitCode = 2;
 }
 
@@ -680,12 +680,12 @@ async function cmdDoctor(flags) {
   const checks = [
     ["Node >= 20", major >= 20, process.versions.node],
     ["config ada", await fs.access(CONFIG_FILE).then(() => true).catch(() => false), CONFIG_FILE],
-    ["login akun", loginOk, loginOk ? `@${cfg.account || "?"} · token ${publicConfig(cfg).cliToken}` : "belum login — jalankan: vkagent-cli login"],
-    ["siteUrl", Boolean(cfg.siteUrl), cfg.siteUrl || "(kosong) — isi: vkagent-cli config set siteUrl <url-situs-akun>"],
-    ["baseUrl", Boolean(cfg.baseUrl), cfg.baseUrl || "(kosong) — isi: vkagent-cli config set baseUrl <url-gateway>/v1"],
+    ["login akun", loginOk, loginOk ? `@${cfg.account || "?"} · token ${publicConfig(cfg).cliToken}` : "belum login — jalankan: vkagent-ai login"],
+    ["siteUrl", Boolean(cfg.siteUrl), cfg.siteUrl || "(kosong) — isi: vkagent-ai config set siteUrl <url-situs-akun>"],
+    ["baseUrl", Boolean(cfg.baseUrl), cfg.baseUrl || "(kosong) — isi: vkagent-ai config set baseUrl <url-gateway>/v1"],
     ["kredensial", Boolean(cfg.cred), cfg.cred ? publicConfig(cfg).cred : "(kosong)"],
     ["model", Boolean(cfg.model), cfg.model || "(kosong)"],
-    ["daftar model", true, `${(cfg.models || []).length} model — sinkron dari web: vkagent-cli config sync`],
+    ["daftar model", true, `${(cfg.models || []).length} model — sinkron dari web: vkagent-ai config sync`],
     ["workdir", await fs.access(cfg.workdir).then(() => true).catch(() => false), cfg.workdir],
     [
       "terminal",
@@ -693,10 +693,10 @@ async function cmdDoctor(flags) {
       `stdin ${process.stdin.isTTY ? "TTY" : "bukan TTY"} · stdout ${process.stdout.isTTY ? "TTY" : "bukan TTY"}` +
         ` · TERM=${process.env.TERM || "(kosong)"} · ${process.stdout.columns || 80}x${process.stdout.rows || 24}` +
         ` · tampilan ${
-          process.env.VKAGENT_CLI_PLAIN === "1" || process.env.TERM === "dumb"
-            ? "baris-per-baris (VKAGENT_CLI_PLAIN/TERM=dumb)"
+          process.env.VKAGENT_AI_PLAIN === "1" || process.env.TERM === "dumb"
+            ? "baris-per-baris (VKAGENT_AI_PLAIN/TERM=dumb)"
             : process.stdin.isTTY && process.stdout.isTTY
-              ? `TUI ${process.env.VKAGENT_CLI_ALT_SCREEN === "1" ? "layar alternatif (--alt-screen)" : "di layar utama, tanpa alternate screen (bawaan)"}`
+              ? `TUI ${process.env.VKAGENT_AI_ALT_SCREEN === "1" ? "layar alternatif (--alt-screen)" : "di layar utama, tanpa alternate screen (bawaan)"}`
               : "baris-per-baris (non-TTY)"
         }`,
     ],
@@ -799,7 +799,7 @@ async function collectPrompt(rest) {
 async function cmdRun(rest, flags, { oneShot = false } = {}) {
   const prompt = await collectPrompt(rest);
   if (!prompt) {
-    console.error('Pemakaian: vkagent-cli ' + (oneShot ? 'run "<tugas>"' : 'exec "<tugas>"'));
+    console.error('Pemakaian: vkagent-ai ' + (oneShot ? 'run "<tugas>"' : 'exec "<tugas>"'));
     process.exitCode = 2;
     return;
   }
@@ -867,7 +867,7 @@ async function cmdRun(rest, flags, { oneShot = false } = {}) {
 async function sessionFromFlags(flags) {
   if (!flags.session) return { resume: null, error: false };
   if (flags.session === true) {
-    console.error("Id sesi kosong. Contoh: vkagent-cli --session 20261227-221711-k6qj continue");
+    console.error("Id sesi kosong. Contoh: vkagent-ai --session 20261227-221711-k6qj continue");
     process.exitCode = 2;
     return { resume: null, error: true };
   }
@@ -886,7 +886,7 @@ async function cmdContinue(flags) {
   if (picked.error) return;
   const resume = picked.resume || (await latestSession(cfg.workdir));
   if (!resume) {
-    console.error("Belum ada sesi di " + cfg.workdir + ". Jalankan: vkagent-cli");
+    console.error("Belum ada sesi di " + cfg.workdir + ". Jalankan: vkagent-ai");
     process.exitCode = 1;
     return;
   }
@@ -903,11 +903,11 @@ async function cmdSessions(args) {
     const items = await listSessions();
     if (!items.length) return console.log("(belum ada sesi)");
     for (const s of items) console.log(`${s.id}  ${s.updatedAt}  ${s.model}  ${s.workdir}  (${s.messages} pesan)`);
-    console.log("\nLanjutkan sesi: vkagent-cli --session <id> continue");
+    console.log("\nLanjutkan sesi: vkagent-ai --session <id> continue");
     return;
   }
   if (sub === "show") {
-    if (!args[1]) return console.error("Pemakaian: vkagent-cli sessions show <id>");
+    if (!args[1]) return console.error("Pemakaian: vkagent-ai sessions show <id>");
     const s = await loadSession(args[1]);
     console.log(JSON.stringify({ id: s.id, workdir: s.workdir, model: s.model, updatedAt: s.updatedAt }, null, 2));
     for (const m of cleanHistory(s.messages)) {
@@ -917,16 +917,16 @@ async function cmdSessions(args) {
     return;
   }
   if (sub === "resume") {
-    if (!args[1]) return console.error("Pemakaian: vkagent-cli sessions resume <id>");
+    if (!args[1]) return console.error("Pemakaian: vkagent-ai sessions resume <id>");
     return cmdContinue({ session: args[1] });
   }
   if (sub === "rm") {
-    if (!args[1]) return console.error("Pemakaian: vkagent-cli sessions rm <id>");
+    if (!args[1]) return console.error("Pemakaian: vkagent-ai sessions rm <id>");
     await removeSession(args[1]);
     console.log("dihapus: " + args[1]);
     return;
   }
-  console.error("Pemakaian: vkagent-cli sessions [list | show <id> | resume <id> | rm <id>]");
+  console.error("Pemakaian: vkagent-ai sessions [list | show <id> | resume <id> | rm <id>]");
   process.exitCode = 2;
 }
 
@@ -934,7 +934,7 @@ function cmdSchema() {
   console.log(
     JSON.stringify(
       {
-        name: "vkagent-cli",
+        name: "vkagent-ai",
         version: VERSION,
         tools: TOOLS,
         stream: {
@@ -951,15 +951,15 @@ function cmdSchema() {
 }
 
 const { flags, rest } = parseArgs(process.argv.slice(2));
-if (flags.plain === true) process.env.VKAGENT_CLI_PLAIN = "1";
-if (flags["alt-screen"] === true) process.env.VKAGENT_CLI_ALT_SCREEN = "1";
-if (flags["keep-screen"] === true) process.env.VKAGENT_CLI_KEEP_SCREEN = "1";
+if (flags.plain === true) process.env.VKAGENT_AI_PLAIN = "1";
+if (flags["alt-screen"] === true) process.env.VKAGENT_AI_ALT_SCREEN = "1";
+if (flags["keep-screen"] === true) process.env.VKAGENT_AI_KEEP_SCREEN = "1";
 const cmd = flags.version ? "version" : rest.shift() || (process.stdin.isTTY ? "repl" : "exec");
 
 // Cek versi terbaru di latar belakang (cache harian, maks 1 request/hari) — tidak menahan perintah.
 const SKIP_UPDATE_CHECK = ["update", "version", "help", "schema", "uninstall"].includes(cmd)
   || flags.help === true || flags.version === true || flags.quiet === true || flags.json === true
-  || process.env.VKAGENT_CLI_NO_UPDATE_CHECK === "1";
+  || process.env.VKAGENT_AI_NO_UPDATE_CHECK === "1";
 let updateCheckPromise = null;
 if (!SKIP_UPDATE_CHECK) {
   updateCheckPromise = (async () => {
@@ -972,9 +972,9 @@ if (!SKIP_UPDATE_CHECK) {
       const self = new URL(import.meta.url).pathname;
       const child = spawn(process.execPath, [self, "update", "--auto", "--quiet"], { detached: true, stdio: "ignore" });
       child.unref();
-      return `vkagent-cli: memperbarui ke v${r.latest.version} di latar belakang...`;
+      return `vkagent-ai: memperbarui ke v${r.latest.version} di latar belakang...`;
     }
-    return `vkagent-cli: versi baru v${r.latest.version} tersedia (terpasang v${VERSION}). Jalankan: vkagent-cli update`;
+    return `vkagent-ai: versi baru v${r.latest.version} tersedia (terpasang v${VERSION}). Jalankan: vkagent-ai update`;
   })().catch(() => "");
 }
 
@@ -1018,7 +1018,7 @@ try {
     process.exitCode = 2;
   }
 } catch (err) {
-  console.error("vkagent-cli error: " + err.message);
+  console.error("vkagent-ai error: " + err.message);
   process.exitCode = 1;
 }
 

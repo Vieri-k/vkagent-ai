@@ -1,5 +1,5 @@
 /**
- * Uji alur login akun vkagent-cli (device flow) dengan server tiruan lokal:
+ * Uji alur login akun vkagent-ai (device flow) dengan server tiruan lokal:
  *   login -> tampilkan URL + kode -> polling -> token tersimpan mode 600
  *   whoami, doctor, logout, dan blokir run/exec saat belum login.
  * Jalankan: node test/login.mjs
@@ -15,8 +15,8 @@ import { promisify } from "node:util";
 
 const execFileP = promisify(execFile);
 const here = path.dirname(fileURLToPath(import.meta.url));
-const bin = path.join(here, "..", "bin", "vkagent-cli.mjs");
-const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "vkagent-cli-login-"));
+const bin = path.join(here, "..", "bin", "vkagent-ai.mjs");
+const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "vkagent-ai-login-"));
 const home = path.join(tmp, "home");
 const cfgPath = path.join(home, "config.json");
 
@@ -47,7 +47,7 @@ const site = http.createServer(async (req, res) => {
     const body = await readBody(req);
     const deviceCode = "dc_" + Math.random().toString(36).slice(2);
     const userCode = "VK-7QK2-9XPD";
-    devices.set(deviceCode, { userCode, deviceName: body.deviceName || "vkagent-cli", polls: 0, status: "pending" });
+    devices.set(deviceCode, { userCode, deviceName: body.deviceName || "vkagent-ai", polls: 0, status: "pending" });
     return json(200, {
       ok: true,
       deviceCode,
@@ -55,7 +55,7 @@ const site = http.createServer(async (req, res) => {
       verificationUrl: `https://situs-akun.contoh/device?code=${userCode}`,
       expiresIn: 600,
       interval: 1,
-      deviceName: body.deviceName || "vkagent-cli",
+      deviceName: body.deviceName || "vkagent-ai",
     });
   }
   if (req.method === "POST" && url.pathname === "/api/device/poll") {
@@ -85,7 +85,7 @@ const site = http.createServer(async (req, res) => {
     return json(200, {
       ok: true,
       user: { id: 7, username: "tirta", email: "tirta@contoh.id", displayName: "Tirta Purnomo", role: "member" },
-      auth: { kind: "cli", label: "vkagent-cli@uji", expiresAt: new Date(Date.now() + 30 * 86400_000).toISOString() },
+      auth: { kind: "cli", label: "vkagent-ai@uji", expiresAt: new Date(Date.now() + 30 * 86400_000).toISOString() },
     });
   }
   if (req.method === "POST" && url.pathname === "/api/auth/logout") {
@@ -97,9 +97,9 @@ const site = http.createServer(async (req, res) => {
 await new Promise((r) => site.listen(0, "127.0.0.1", r));
 const SITE = `http://127.0.0.1:${site.address().port}`;
 
-const env = { ...process.env, VKAGENT_CLI_HOME: home, VKAGENT_CLI_CONFIG: cfgPath, VKAGENT_CLI_SITE: SITE };
-delete env.VKAGENT_CLI_TOKEN;
-delete env.VKAGENT_CLI_CRED;
+const env = { ...process.env, VKAGENT_AI_HOME: home, VKAGENT_AI_CONFIG: cfgPath, VKAGENT_AI_SITE: SITE };
+delete env.VKAGENT_AI_TOKEN;
+delete env.VKAGENT_AI_CRED;
 
 async function cli(args, extraEnv = {}) {
   try {
@@ -135,7 +135,7 @@ assert.match(r.stdout, /FAIL\s+login akun/);
 ok("belum login: run & doctor diblokir");
 
 // 2) login device flow
-r = await cli(["login", "--site", SITE, "--device", "vkagent-cli@uji", "--base-url", "https://gateway.contoh/v1", "--model", "mock-1", "--no-repl"]);
+r = await cli(["login", "--site", SITE, "--device", "vkagent-ai@uji", "--base-url", "https://gateway.contoh/v1", "--model", "mock-1", "--no-repl"]);
 assert.equal(r.code, 0, r.stderr);
 assert.match(r.stdout, /Buka di browser: https:\/\/situs-akun\.contoh\/device\?code=VK-7QK2-9XPD/);
 assert.match(r.stdout, /Menunggu persetujuan/);
@@ -175,7 +175,7 @@ meRevokedFrom = meCalls + 1;
 r = await cli(["run", "halo", "--no-save"]);
 assert.equal(r.code, 1, "run harus ditolak setelah token dicabut");
 assert.match(r.stderr, /dicabut di web/i);
-assert.match(r.stderr, /vkagent-cli login/);
+assert.match(r.stderr, /vkagent-ai login/);
 const revokedCfg = JSON.parse(await fs.readFile(cfgPath, "utf8"));
 assert.equal(revokedCfg.cliToken, "", "token lokal dihapus setelah dicabut di web");
 assert.equal(revokedCfg.cred, "", "kredensial gateway ikut dibersihkan");
@@ -192,7 +192,7 @@ assert.equal(r.code, 0, r.stderr);
 r = await (async () => {
   const startCalls = meCalls;
   meRevokedFrom = startCalls + 2; // cek awal OK, cek giliran ditolak
-  const out = await cliWithInput(["repl"], "halo\n", { VKAGENT_CLI_PLAIN: "1" });
+  const out = await cliWithInput(["repl"], "halo\n", { VKAGENT_AI_PLAIN: "1" });
   meRevokedFrom = Infinity;
   return out;
 })();
@@ -205,7 +205,7 @@ ok("token dicabut saat REPL jalan: giliran berikutnya ditolak + token dihapus");
 // 5d) server tak terjangkau: sesi tetap jalan dengan token lokal (bukan dikunci saat offline)
 r = await cli(["login", "--site", SITE, "--base-url", "https://gateway.contoh/v1", "--model", "mock-1", "--no-repl"]);
 assert.equal(r.code, 0, r.stderr);
-r = await cli(["run", "halo", "--no-save"], { VKAGENT_CLI_SITE: "http://127.0.0.1:1" });
+r = await cli(["run", "halo", "--no-save"], { VKAGENT_AI_SITE: "http://127.0.0.1:1" });
 assert.match(r.stderr, /Peringatan: sesi belum bisa diverifikasi/);
 assert.ok(!/belum login/.test(r.stderr), "offline tidak boleh dianggap dicabut");
 ok("server tak terjangkau: CLI tetap jalan dengan token lokal + peringatan");
@@ -236,7 +236,7 @@ ok("login: kode ditolak & kedaluwarsa berhenti dengan pesan jelas");
 
 // 8) help & version
 r = await cli(["help"]);
-assert.match(r.stdout, /vkagent-cli login/);
+assert.match(r.stdout, /vkagent-ai login/);
 assert.match(r.stdout, /whoami/);
 r = await cli(["version"]);
 assert.match(r.stdout.trim(), /^1\.\d+\.\d+$/);
@@ -244,8 +244,8 @@ ok("help & version memuat perintah login/whoami/logout");
 
 // 9) default siteUrl tanpa --site / env: langsung situs dev, tidak perlu isi manual
 {
-  const envNoSite = { ...env, VKAGENT_CLI_HOME: path.join(tmp, "kosong"), VKAGENT_CLI_CONFIG: path.join(tmp, "kosong", "config.json") };
-  delete envNoSite.VKAGENT_CLI_SITE;
+  const envNoSite = { ...env, VKAGENT_AI_HOME: path.join(tmp, "kosong"), VKAGENT_AI_CONFIG: path.join(tmp, "kosong", "config.json") };
+  delete envNoSite.VKAGENT_AI_SITE;
   const { stdout } = await execFileP(process.execPath, [bin, "config", "show"], { env: envNoSite, cwd: tmp });
   assert.equal(JSON.parse(stdout).siteUrl, "https://vkagent-ai.vieni.my.id");
   ok("default: siteUrl = https://vkagent-ai.vieni.my.id (login tanpa --site)");
@@ -260,7 +260,7 @@ ok("help & version memuat perintah login/whoami/logout");
   meRevokedFrom = startCalls + 3; // cek awal + tik pertama lolos, tik kedua ditolak
   const out = await new Promise((resolve) => {
     const child = spawn(process.execPath, [bin, "repl"], {
-      env: { ...env, VKAGENT_CLI_PLAIN: "1", VKAGENT_CLI_SESSION_WATCH_MS: "200" },
+      env: { ...env, VKAGENT_AI_PLAIN: "1", VKAGENT_AI_SESSION_WATCH_MS: "200" },
       cwd: tmp,
     });
     let stdout = "";
@@ -282,8 +282,8 @@ ok("help & version memuat perintah login/whoami/logout");
 
 // 11) unit: startSessionWatch bereaksi pada penolakan server dan sesi lokal terhapus
 {
-  process.env.VKAGENT_CLI_HOME = path.join(tmp, "watch-home");
-  process.env.VKAGENT_CLI_CONFIG = path.join(tmp, "watch-home", "config.json");
+  process.env.VKAGENT_AI_HOME = path.join(tmp, "watch-home");
+  process.env.VKAGENT_AI_CONFIG = path.join(tmp, "watch-home", "config.json");
   const { startSessionWatch } = await import("../src/repl.mjs");
   const cfgWatch = { siteUrl: SITE, cliToken: "vk_live_x", cred: "vk_live_x", cliTokenExpiresAt: "", account: "tirta" };
   const fromServer = await new Promise((resolve) => {
@@ -311,8 +311,8 @@ ok("help & version memuat perintah login/whoami/logout");
   fromLocal.stop?.();
   assert.equal(fromLocal.source, "local");
   assert.equal(fromLocal.reason, "deleted");
-  delete process.env.VKAGENT_CLI_HOME;
-  delete process.env.VKAGENT_CLI_CONFIG;
+  delete process.env.VKAGENT_AI_HOME;
+  delete process.env.VKAGENT_AI_CONFIG;
   ok("pemantau sesi: reaksi server + sesi lokal dihapus, token lokal dibersihkan");
 }
 

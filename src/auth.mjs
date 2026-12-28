@@ -1,5 +1,5 @@
 /**
- * Login akun untuk vkagent-cli — device authorization grant (pola `gh auth login`).
+ * Login akun untuk vkagent-ai — device authorization grant (pola `gh auth login`).
  * Alur: POST /api/device/start -> user setujui di browser -> POST /api/device/poll -> token vk_live_...
  */
 const DEFAULT_INTERVAL_MS = 2000;
@@ -48,7 +48,7 @@ export async function fetchMe({ siteUrl, token }) {
 }
 
 /**
- * Ambil pengaturan model vkagent-cli dari situs akun (panel Configuration > Model).
+ * Ambil pengaturan model vkagent-ai dari situs akun (panel Configuration > Model).
  * Dipanggil otomatis setelah login supaya baseUrl + daftar model langsung terisi.
  */
 export async function fetchCliConfig({ siteUrl, token, timeoutMs = 10000 }) {
@@ -117,9 +117,9 @@ export async function revokeToken({ siteUrl, token }) {
  */
 export async function deviceLogin({ siteUrl, label, deviceName, intervalMs = DEFAULT_INTERVAL_MS, onPrompt, signal } = {}) {
   const base = siteBase(siteUrl);
-  if (!base) throw new Error("siteUrl belum diatur. Pakai --site <url-situs-akun> atau VKAGENT_CLI_SITE.");
+  if (!base) throw new Error("siteUrl belum diatur. Pakai --site <url-situs-akun> atau VKAGENT_AI_SITE.");
 
-  const start = await requestJson(`${base}/api/device/start`, { method: "POST", body: { deviceName: deviceName || "vkagent-cli" } });
+  const start = await requestJson(`${base}/api/device/start`, { method: "POST", body: { deviceName: deviceName || "vkagent-ai" } });
   if (start.status !== 200 || start.data.ok !== true) {
     throw new Error(start.data.error || `Gagal memulai login (HTTP ${start.status})`);
   }
@@ -153,7 +153,7 @@ export async function deviceLogin({ siteUrl, label, deviceName, intervalMs = DEF
       return {
         status: "approved",
         token: d.token,
-        label: d.label || deviceName || "vkagent-cli",
+        label: d.label || deviceName || "vkagent-ai",
         expiresAt: d.expiresAt || "",
         account: d.account || null,
       };

@@ -1,5 +1,5 @@
 /**
- * Layar login in-terminal vkagent-cli.
+ * Layar login in-terminal vkagent-ai.
  *
  * Tampil di TTY setelah splash saat akun belum login: satu kotak rapi berisi
  * URL login + kode perangkat, status "menunggu login di browser..." dengan
@@ -14,7 +14,7 @@ const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", 
 
 export function loginScreenEnabled({ flags = {}, tty = process.stdout.isTTY } = {}) {
   if (!tty) return false;
-  if (process.env.VKAGENT_CLI_PLAIN === "1") return false;
+  if (process.env.VKAGENT_AI_PLAIN === "1") return false;
   if (process.env.TERM === "dumb") return false;
   if (flags["no-login-screen"] === true || flags.quiet === true || flags.json === true) return false;
   return true;

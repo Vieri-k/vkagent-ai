@@ -1,5 +1,5 @@
 /**
- * Uji auto-update vkagent-cli dengan situs tiruan lokal:
+ * Uji auto-update vkagent-ai dengan situs tiruan lokal:
  *   update --check  -> lapor versi terbaru
  *   update --auto   -> unduh .tgz, verifikasi sha256, pasang sendiri
  *   sha256 salah    -> gagal, tidak memasang
@@ -18,7 +18,7 @@ import { promisify } from "node:util";
 const execFileP = promisify(execFile);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.join(here, "..");
-const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "vkagent-cli-update-test-"));
+const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "vkagent-ai-update-test-"));
 
 // ---- bangun paket v9.9.9 palsu (salinan paket ini dengan versi dinaikkan) ----
 const buildDir = path.join(tmp, "build");
@@ -29,7 +29,7 @@ await fs.cp(pkgRoot, buildDir, {
 const pkgJson = JSON.parse(await fs.readFile(path.join(buildDir, "package.json"), "utf8"));
 pkgJson.version = "9.9.9";
 await fs.writeFile(path.join(buildDir, "package.json"), JSON.stringify(pkgJson, null, 2));
-const binFile = path.join(buildDir, "bin", "vkagent-cli.mjs");
+const binFile = path.join(buildDir, "bin", "vkagent-ai.mjs");
 const binSrc = await fs.readFile(binFile, "utf8");
 await fs.writeFile(binFile, binSrc.replace(/const VERSION = "[^"]+";/, 'const VERSION = "9.9.9";'));
 
@@ -49,7 +49,7 @@ const site = http.createServer((req, res) => {
       JSON.stringify({
         ok: true,
         version: "9.9.9",
-        tgzUrl: "/cli/vkagent-cli-9.9.9.tgz",
+        tgzUrl: "/cli/vkagent-ai-9.9.9.tgz",
         sha256: tamperSha ? "0".repeat(64) : sha,
         size: tgzBuf.length,
         notes: "uji",
@@ -57,7 +57,7 @@ const site = http.createServer((req, res) => {
     );
     return;
   }
-  if (url.pathname === "/cli/vkagent-cli-9.9.9.tgz") {
+  if (url.pathname === "/cli/vkagent-ai-9.9.9.tgz") {
     res.writeHead(200, { "content-type": "application/gzip", "content-length": String(tgzBuf.length) });
     res.end(tgzBuf);
     return;
@@ -70,16 +70,16 @@ const siteUrl = `http://127.0.0.1:${site.address().port}`;
 // salinan paket yang dipakai untuk menjalankan CLI (bukan paket asli di repo)
 const runPkg = path.join(tmp, "pkg");
 await fs.cp(pkgRoot, runPkg, { recursive: true, filter: (src) => !/node_modules|\.git|\.tgz$/.test(src) });
-const runBin = path.join(runPkg, "bin", "vkagent-cli.mjs");
+const runBin = path.join(runPkg, "bin", "vkagent-ai.mjs");
 const home = path.join(tmp, "home");
 const npmPrefix = path.join(tmp, "npmprefix");
 await fs.mkdir(path.join(npmPrefix, "lib", "node_modules"), { recursive: true });
 
 const env = {
   ...process.env,
-  VKAGENT_CLI_HOME: home,
-  VKAGENT_CLI_SITE: siteUrl,
-  VKAGENT_CLI_NO_UPDATE_CHECK: "1",
+  VKAGENT_AI_HOME: home,
+  VKAGENT_AI_SITE: siteUrl,
+  VKAGENT_AI_NO_UPDATE_CHECK: "1",
   npm_config_prefix: npmPrefix,
   npm_config_cache: path.join(tmp, "npmcache"),
 };
@@ -112,7 +112,7 @@ await test("update --check melaporkan versi terbaru", async () => {
   assert.match(r.stdout, /Update tersedia: v9\.9\.9/);
 });
 
-await test("cache cek harian dibuat di ~/.vkagent-cli/update-check.json", async () => {
+await test("cache cek harian dibuat di ~/.vkagent-ai/update-check.json", async () => {
   const raw = JSON.parse(await fs.readFile(path.join(home, "update-check.json"), "utf8"));
   assert.equal(raw.latest.version, "9.9.9");
   assert.equal(raw.siteUrl, siteUrl);
@@ -124,21 +124,21 @@ await test("sha256 salah -> gagal, tidak memasang", async () => {
   tamperSha = false;
   assert.equal(r.code, 1);
   assert.match(r.stderr, /sha256 paket tidak cocok/);
-  await assert.rejects(fs.access(path.join(npmPrefix, "lib", "node_modules", "vkagent-cli")));
+  await assert.rejects(fs.access(path.join(npmPrefix, "lib", "node_modules", "vkagent-ai")));
 });
 
 await test("update --auto memasang v9.9.9", async () => {
   const r = await run(["update", "--auto"]);
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /OK {2}v9\.9\.9 terpasang \(npm\)/);
-  const installedBin = path.join(npmPrefix, "lib", "node_modules", "vkagent-cli", "bin", "vkagent-cli.mjs");
+  const installedBin = path.join(npmPrefix, "lib", "node_modules", "vkagent-ai", "bin", "vkagent-ai.mjs");
   await fs.access(installedBin);
-  const v = await execFileP(process.execPath, [installedBin, "version"], { env: { ...env, VKAGENT_CLI_HOME: path.join(tmp, "home2") } });
+  const v = await execFileP(process.execPath, [installedBin, "version"], { env: { ...env, VKAGENT_AI_HOME: path.join(tmp, "home2") } });
   assert.equal(v.stdout.trim(), "9.9.9");
 });
 
 await test("update kedua: sudah versi terbaru", async () => {
-  const installedBin = path.join(npmPrefix, "lib", "node_modules", "vkagent-cli", "bin", "vkagent-cli.mjs");
+  const installedBin = path.join(npmPrefix, "lib", "node_modules", "vkagent-ai", "bin", "vkagent-ai.mjs");
   const r = await run(["update", "--auto"], installedBin);
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /Sudah versi terbaru/);

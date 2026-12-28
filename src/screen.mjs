@@ -1,16 +1,16 @@
 /**
- * Penggambar layar vkagent-cli.
+ * Penggambar layar vkagent-ai.
  *
  * Mode bawaan `inline`: TUI digambar di layar UTAMA (tanpa alternate screen `?1049h`).
  * Alternate screen adalah penyebab layar hitam yang dilaporkan: begitu terminal
  * keluar dari buffer itu (klik/fokus di terminal web, scroll, sesi SSH putus, resize),
  * yang terlihat hanya layar kosong — seluruh isi TUI ikut hilang.
  *
- * Mode `alt` hanya dipakai kalau diminta eksplisit (--alt-screen / VKAGENT_CLI_ALT_SCREEN=1).
+ * Mode `alt` hanya dipakai kalau diminta eksplisit (--alt-screen / VKAGENT_AI_ALT_SCREEN=1).
  */
 
 export function screenMode({ flags = {}, env = process.env } = {}) {
-  if (flags["alt-screen"] === true || env.VKAGENT_CLI_ALT_SCREEN === "1") return "alt";
+  if (flags["alt-screen"] === true || env.VKAGENT_AI_ALT_SCREEN === "1") return "alt";
   return "inline";
 }
 
@@ -19,7 +19,7 @@ export function screenMode({ flags = {}, env = process.env } = {}) {
  * disentuh). `--keep-screen` mematikannya sehingga transcript tetap terlihat.
  */
 export function clearOnExit({ env = process.env } = {}) {
-  return env.VKAGENT_CLI_KEEP_SCREEN !== "1";
+  return env.VKAGENT_AI_KEEP_SCREEN !== "1";
 }
 
 /**

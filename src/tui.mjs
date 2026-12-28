@@ -1,5 +1,5 @@
 /**
- * TUI layar penuh vkagent-cli — tampilan terminal ala capture: transcript yang bisa
+ * TUI layar penuh vkagent-ai — tampilan terminal ala capture: transcript yang bisa
  * dilipat (Thought · ctrl+t to expand / ✓ Ran ... · N lines), garis pemisah, kotak input,
  * dan status bar model + sesi di baris paling bawah.
  */

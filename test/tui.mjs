@@ -114,7 +114,7 @@ check("splash frame: logo + langkah + bar progres", () => {
   }).map(stripAnsi);
   assert.equal(frame.length, 26);
   const text = frame.join("\n");
-  assert.ok(text.includes("vkagent-cli") || text.includes("V K A G E N T - C L I"));
+  assert.ok(text.includes("vkagent-ai") || text.includes("V K A G E N T - C L I"));
   assert.ok(text.includes("v1.2.0"));
   assert.ok(text.includes("✓ memuat konfigurasi"));
   assert.ok(text.includes("━"));
@@ -165,7 +165,7 @@ check("termguard (mode inline): tidak pernah menulis alternate screen", () => {
 check("mode layar bawaan = inline (tanpa alternate screen)", () => {
   assert.equal(screenMode({ flags: {}, env: {} }), "inline");
   assert.equal(screenMode({ flags: { "alt-screen": true }, env: {} }), "alt");
-  assert.equal(screenMode({ flags: {}, env: { VKAGENT_CLI_ALT_SCREEN: "1" } }), "alt");
+  assert.equal(screenMode({ flags: {}, env: { VKAGENT_AI_ALT_SCREEN: "1" } }), "alt");
 });
 
 check("layar inline: gambar pertama tanpa escape alt, gambar ulang naik ke atas blok", () => {
@@ -217,7 +217,7 @@ check("layar inline: stop() menghapus hanya blok TUI, layar & riwayat terminal t
 check("petunjuk lanjut sesi menyebut perintah --session <id> continue", () => {
   const line = resumeHintLine("20261228-1027");
   assert.match(line, /melanjutkan sesi ini/i);
-  assert.ok(line.includes("vkagent-cli --session 20261228-1027 continue"));
+  assert.ok(line.includes("vkagent-ai --session 20261228-1027 continue"));
 });
 
 check("sesi kosong tidak diumumkan 'tersimpan' dan tidak ditulis", async () => {
@@ -384,11 +384,11 @@ check("layar login: status akhir approved/denied dan lebar sempit tetap aman", (
 check("layar login hanya aktif di TTY yang mendukung warna", () => {
   assert.equal(loginScreenEnabled({ flags: {}, tty: false }), false);
   assert.equal(loginScreenEnabled({ flags: { "no-login-screen": true }, tty: true }), false);
-  const prev = process.env.VKAGENT_CLI_PLAIN;
-  process.env.VKAGENT_CLI_PLAIN = "1";
+  const prev = process.env.VKAGENT_AI_PLAIN;
+  process.env.VKAGENT_AI_PLAIN = "1";
   assert.equal(loginScreenEnabled({ flags: {}, tty: true }), false);
-  if (prev === undefined) delete process.env.VKAGENT_CLI_PLAIN;
-  else process.env.VKAGENT_CLI_PLAIN = prev;
+  if (prev === undefined) delete process.env.VKAGENT_AI_PLAIN;
+  else process.env.VKAGENT_AI_PLAIN = prev;
 });
 
 check("semua perintah di menu benar-benar dikenali REPL", () => {

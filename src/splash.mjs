@@ -1,5 +1,5 @@
 /**
- * Loading screen vkagent-cli — tampil sebentar saat CLI dibuka (TTY), lalu masuk TUI.
+ * Loading screen vkagent-ai — tampil sebentar saat CLI dibuka (TTY), lalu masuk TUI.
  * Semua gambar ditulis ke alternate screen supaya tidak mengotori scrollback.
  */
 import { C, paint, visWidth, padRight } from "./theme.mjs";
@@ -39,11 +39,11 @@ function gradient(line, rowIndex, rows) {
 
 export function splashEnabled({ flags = {}, tty = process.stdout.isTTY } = {}) {
   if (!tty) return false;
-  if (process.env.VKAGENT_CLI_NO_SPLASH === "1") return false;
-  if (process.env.VKAGENT_CLI_PLAIN === "1") return false;
+  if (process.env.VKAGENT_AI_NO_SPLASH === "1") return false;
+  if (process.env.VKAGENT_AI_PLAIN === "1") return false;
   if (process.env.TERM === "dumb") return false;
   if (flags["no-splash"] === true || flags.quiet === true || flags.json === true) return false;
-  const ms = Number(process.env.VKAGENT_CLI_SPLASH_MS);
+  const ms = Number(process.env.VKAGENT_AI_SPLASH_MS);
   if (Number.isFinite(ms) && ms <= 0) return false;
   return true;
 }
@@ -73,7 +73,7 @@ export function buildSplashFrame({ cols = 80, rows = 24, tick = 0, steps = [], v
     lines.push(...centerBlock([paint("─".repeat(Math.min(52, width - 12)), C.accent)], width));
     lines.push("");
   } else {
-    lines.push(...centerBlock([paint("vkagent-cli", C.accent, { bold: true })], width));
+    lines.push(...centerBlock([paint("vkagent-ai", C.accent, { bold: true })], width));
     if (version) lines.push(...centerBlock([paint(version, C.dim)], width));
     lines.push("");
   }
@@ -124,7 +124,7 @@ export async function runSplash({ steps = [], version = "", subtitle = "", foote
   const out = process.stdout;
   const cols = out.columns || 80;
   const rows = out.rows || 24;
-  const total = Number(process.env.VKAGENT_CLI_SPLASH_MS) || minMs;
+  const total = Number(process.env.VKAGENT_AI_SPLASH_MS) || minMs;
   const state = steps.map((s) => ({ ...s, done: false }));
 
   const screen = createScreen(out, screenMode());

@@ -1,5 +1,5 @@
 /**
- * Penjaga terminal untuk TUI & loading screen vkagent-cli.
+ * Penjaga terminal untuk TUI & loading screen vkagent-ai.
  *
  * Layar alternatif (`\x1b[?1049h`) + kursor tersembunyi (`\x1b[?25l`) yang tidak
  * pernah ditutup membuat terminal tampak hitam total tanpa prompt. Karena itu
@@ -87,7 +87,7 @@ export function installTermGuard(out = process.stdout) {
   const onUncaught = (err) => {
     restore();
     try {
-      process.stderr.write(`\nvkagent-cli berhenti: ${err && err.stack ? err.stack : err}\n`);
+      process.stderr.write(`\nvkagent-ai berhenti: ${err && err.stack ? err.stack : err}\n`);
     } catch {
       /* diabaikan */
     }

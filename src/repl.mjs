@@ -36,13 +36,13 @@ export function sessionRevokedLine(reason) {
   return (
     `Session not found / session not valid${why}. ` +
     "Sesi di terminal ini sudah dihapus atau dicabut di web. " +
-    "Silakan login ulang: vkagent-cli login"
+    "Silakan login ulang: vkagent-ai login"
   );
 }
 
-/** Keterangan saat berkas sesi lokal dihapus (mis. `vkagent-cli sessions rm <id>`). */
+/** Keterangan saat berkas sesi lokal dihapus (mis. `vkagent-ai sessions rm <id>`). */
 export function sessionDeletedLine(id) {
-  return `Session not found — sesi ${id} sudah dihapus. Terminal ini tidak bisa dilanjutkan; jalankan vkagent-cli untuk memulai sesi baru.`;
+  return `Session not found — sesi ${id} sudah dihapus. Terminal ini tidak bisa dilanjutkan; jalankan vkagent-ai untuk memulai sesi baru.`;
 }
 
 /**
@@ -89,12 +89,12 @@ export function startSessionWatch(cfg, { onRevoked, intervalMs = 10000, check = 
 
 /** Baris petunjuk setelah keluar: cara melanjutkan sesi yang sama. */
 export function resumeHintLine(sessionId) {
-  return `Sesi ${sessionId} tersimpan. Untuk melanjutkan sesi ini, jalankan: vkagent-cli --session ${sessionId} continue`;
+  return `Sesi ${sessionId} tersimpan. Untuk melanjutkan sesi ini, jalankan: vkagent-ai --session ${sessionId} continue`;
 }
 
 /** Sesi tanpa percakapan tidak ditulis; jangan cetak petunjuk "tersimpan" untuk itu. */
 export function emptySessionLine(sessionId) {
-  return `Sesi ${sessionId} kosong (belum ada percakapan), jadi tidak disimpan. Jalankan vkagent-cli lalu kirim satu pesan dulu.`;
+  return `Sesi ${sessionId} kosong (belum ada percakapan), jadi tidak disimpan. Jalankan vkagent-ai lalu kirim satu pesan dulu.`;
 }
 
 export function saveFailedLine(sessionId, err) {
@@ -207,7 +207,7 @@ async function startTuiRepl({ cfg, resume, policy, version, splashDone }) {
   const welcome = resume
     ? `Melanjutkan sesi ${session.id} · ${cleanHistory(session.messages).length} pesan tersimpan`
     : `Sesi baru ${session.id} · ${cfg.workdir}`;
-  tui.add({ kind: "info", text: `vkagent-cli v${version}${splashDone ? "" : " · siap"}` });
+  tui.add({ kind: "info", text: `vkagent-ai v${version}${splashDone ? "" : " · siap"}` });
   tui.add({ kind: "info", text: welcome });
   tui.add({ kind: "meta", text: 'Ketik / untuk daftar perintah · Ctrl+T buka Thought · PgUp/PgDn gulir transcript' });
   if (resume) {
@@ -245,7 +245,7 @@ async function startTuiRepl({ cfg, resume, policy, version, splashDone }) {
     }
   };
   stopWatch = startSessionWatch(cfg, {
-    intervalMs: process.env.VKAGENT_CLI_SESSION_WATCH_MS ?? 10000,
+    intervalMs: process.env.VKAGENT_AI_SESSION_WATCH_MS ?? 10000,
     onRevoked: (reason, source) => kick(reason, source),
     localCheck: async () => {
       if (!savedOnce) return null;
@@ -284,7 +284,7 @@ async function startTuiRepl({ cfg, resume, policy, version, splashDone }) {
         kind: "info",
         text:
           `sesi ${session.id} · ${cleanHistory(session.messages).length} pesan · model ${cfg.model} · izin ${cfg.policy} · ${cfg.workdir}` +
-          `\nlanjutkan nanti: vkagent-cli --session ${session.id} continue`,
+          `\nlanjutkan nanti: vkagent-ai --session ${session.id} continue`,
       });
       return true;
     }
@@ -522,7 +522,7 @@ function lineApprover(rl) {
 }
 
 async function startPlainRepl({ cfg, resume, policy }) {
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout, prompt: "vkagent-cli> " });
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout, prompt: "vkagent-ai> " });
   let session = resume || {
     id: newSessionId(),
     workdir: cfg.workdir,
@@ -554,7 +554,7 @@ async function startPlainRepl({ cfg, resume, policy }) {
     }
     if (text === "/session") {
       console.log(JSON.stringify({ id: session.id, workdir: cfg.workdir, model: cfg.model, pesan: session.messages.length }, null, 2));
-      console.log(`lanjutkan nanti: vkagent-cli --session ${session.id} continue`);
+      console.log(`lanjutkan nanti: vkagent-ai --session ${session.id} continue`);
       return;
     }
     if (text.startsWith("/cwd")) {
@@ -674,7 +674,7 @@ async function startPlainRepl({ cfg, resume, policy }) {
 
   // Mode plain juga dipantau: sesi yang dicabut di web tidak menunggu baris berikutnya.
   const stopWatch = startSessionWatch(cfg, {
-    intervalMs: process.env.VKAGENT_CLI_SESSION_WATCH_MS ?? 10000,
+    intervalMs: process.env.VKAGENT_AI_SESSION_WATCH_MS ?? 10000,
     onRevoked: (reason, source) => {
       console.error(source === "local" ? sessionDeletedLine(session.id) : sessionRevokedLine(reason));
       process.exitCode = 1;
@@ -740,7 +740,7 @@ async function startPlainRepl({ cfg, resume, policy }) {
  */
 export async function startRepl({ cfg, resume = null, policy, version = "", splashDone = false, tui = true } = {}) {
   const plainTerm = process.env.TERM === "dumb";
-  const useTui = tui && process.stdout.isTTY && process.stdin.isTTY && process.env.VKAGENT_CLI_PLAIN !== "1" && !plainTerm;
+  const useTui = tui && process.stdout.isTTY && process.stdin.isTTY && process.env.VKAGENT_AI_PLAIN !== "1" && !plainTerm;
   if (!useTui) return startPlainRepl({ cfg, resume, policy: policy || cfg.policy });
   try {
     return await startTuiRepl({ cfg, resume, policy: policy || cfg.policy, version, splashDone });
@@ -749,7 +749,7 @@ export async function startRepl({ cfg, resume = null, policy, version = "", spla
     // lanjut di mode baris-per-baris supaya CLI tetap bisa dipakai, bukan layar hitam.
     rawRestore(process.stdout);
     console.error(`Tampilan layar penuh gagal (${err.message}) — lanjut mode baris-per-barisi.`);
-    console.error("Untuk mematikan layar penuh permanen: jalankan dengan VKAGENT_CLI_PLAIN=1 atau flag --plain.");
+    console.error("Untuk mematikan layar penuh permanen: jalankan dengan VKAGENT_AI_PLAIN=1 atau flag --plain.");
     return startPlainRepl({ cfg, resume, policy: policy || cfg.policy });
   }
 }

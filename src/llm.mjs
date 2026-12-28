@@ -85,7 +85,7 @@ export function endpointOf(cfg) {
 }
 
 export async function chatCompletion({ messages, tools, toolChoice, temperature, maxTokens, cfg, onDelta, onThought, signal }) {
-  if (!cfg?.baseUrl) throw new Error("Base URL AI belum diisi (jalankan: vkagent-cli init)");
+  if (!cfg?.baseUrl) throw new Error("Base URL AI belum diisi (jalankan: vkagent-ai init)");
   const headers = { "content-type": "application/json" };
   if (cfg.cred) headers.authorization = ["Bearer", cfg.cred].join(" ");
 

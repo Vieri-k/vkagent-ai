@@ -1,6 +1,13 @@
 # Changelog
 
-Semua perubahan penting paket `vkagent-cli`.
+Semua perubahan penting paket `vkagent-ai`.
+
+## [1.3.0] — 2026-12-28
+
+Rebranding penuh `vkagent-cli` -> `vkagent-ai`: nama paket npm, perintah terminal, folder
+config `~/.vkagent-ai` (migrasi otomatis dari `~/.vkagent-cli`), env `VKAGENT_AI_*`
+(env lama `VKAGENT_CLI_*` tetap dibaca), user-agent & device name default.
+Perintah lama `vkagent-cli` tetap jalan sebagai alias bin.
 
 ## [1.2.11] — 2026-12-28
 

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# vkagent-cli — installer untuk server kosong (Linux).
-# Pemakaian: bash install-server-kosong.sh [path-ke-vkagent-cli-<versi>.tgz]
+# vkagent-ai — installer untuk server kosong (Linux).
+# Pemakaian: bash install-server-kosong.sh [path-ke-vkagent-ai-<versi>.tgz]
 # Cek Node >= 20, install paket global, lalu cetak langkah login + isi endpoint model.
 set -euo pipefail
 
-TGZ="${1:-$(ls ./vkagent-cli-*.tgz 2>/dev/null | sort -V | tail -1 || true)}"
+TGZ="${1:-$(ls ./vkagent-ai-*.tgz 2>/dev/null | sort -V | tail -1 || true)}"
 
 say() { printf '%s\n' "$*"; }
 
@@ -23,7 +23,7 @@ fi
 
 if [ -z "$TGZ" ] || [ ! -f "$TGZ" ]; then
   say "GAGAL: file paket .tgz tidak ditemukan."
-  say "Bawa dari server build: scp <server-build>:/.../vkagent-cli-1.2.0.tgz ."
+  say "Bawa dari server build: scp <server-build>:/.../vkagent-ai-1.2.0.tgz ."
   exit 1
 fi
 
@@ -42,12 +42,12 @@ else
 fi
 
 say ""
-say "OK: vkagent-cli $(vkagent-cli version) terpasang di $(command -v vkagent-cli)"
+say "OK: vkagent-ai $(vkagent-ai version) terpasang di $(command -v vkagent-ai)"
 say ""
 say "Langkah berikutnya (login wajib sebelum run/exec/repl):"
-say "  1) vkagent-cli login   # site default https://vkagent-ai.vieni.my.id (tambah --site <url> untuk produksi)"
+say "  1) vkagent-ai login   # site default https://vkagent-ai.vieni.my.id (tambah --site <url> untuk produksi)"
 say "     lalu buka URL /device?code=... di browser dan klik Setujui."
 say "     (baseUrl + daftar model otomatis diambil dari web VK Agent: Configuration > Model)"
-say "  2) vkagent-cli config set workdir /srv/proyek"
-say "     vkagent-cli config sync     # tarik ulang daftar model dari web kapan saja"
-say "  3) vkagent-cli doctor --ping"
+say "  2) vkagent-ai config set workdir /srv/proyek"
+say "     vkagent-ai config sync     # tarik ulang daftar model dari web kapan saja"
+say "  3) vkagent-ai doctor --ping"

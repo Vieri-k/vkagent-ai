@@ -1,4 +1,4 @@
-// Auto-update vkagent-cli: cek versi terbaru di situs akun, unduh .tgz, pasang sendiri.
+// Auto-update vkagent-ai: cek versi terbaru di situs akun, unduh .tgz, pasang sendiri.
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -50,7 +50,7 @@ export async function fetchLatest(siteUrl, { timeoutMs = 4000 } = {}) {
   const base = String(siteUrl || "").replace(/\/+$/, "");
   if (!base) throw new Error("siteUrl kosong");
   const res = await fetch(`${base}/api/cli/latest`, {
-    headers: { accept: "application/json", "user-agent": "vkagent-cli" },
+    headers: { accept: "application/json", "user-agent": "vkagent-ai" },
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!res.ok) throw new Error(`situs menjawab HTTP ${res.status}`);
@@ -92,11 +92,11 @@ export async function checkUpdate({ siteUrl, currentVersion, cacheMs = CHECK_TTL
 }
 
 export async function downloadTgz(url, { destDir, timeoutMs = 60000 } = {}) {
-  const dir = destDir || (await fs.mkdtemp(path.join(os.tmpdir(), "vkagent-cli-update-")));
-  const fileName = path.basename(new URL(url).pathname) || "vkagent-cli.tgz";
+  const dir = destDir || (await fs.mkdtemp(path.join(os.tmpdir(), "vkagent-ai-update-")));
+  const fileName = path.basename(new URL(url).pathname) || "vkagent-ai.tgz";
   const dest = path.join(dir, fileName);
   const res = await fetch(url, {
-    headers: { "user-agent": "vkagent-cli" },
+    headers: { "user-agent": "vkagent-ai" },
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!res.ok) throw new Error(`unduhan gagal: HTTP ${res.status}`);
@@ -122,7 +122,7 @@ async function canWrite(dir) {
 
 // Pasang tanpa npm: ekstrak .tgz lalu salin isi package/ menimpa folder paket yang sedang jalan.
 async function selfReplace(tgzPath) {
-  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "vkagent-cli-extract-"));
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "vkagent-ai-extract-"));
   await execFileP("tar", ["-xzf", tgzPath, "-C", tmp], { timeout: 60000 });
   const src = path.join(tmp, "package");
   await fs.access(src);
