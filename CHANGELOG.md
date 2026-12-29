@@ -2,6 +2,22 @@
 
 Semua perubahan penting paket `vkagent-ai`.
 
+## [1.7.1] — 2026-12-29
+
+Fix: model yang dipilih lewat `/model` tidak lagi dikembalikan ke model default web.
+
+- Laporan Pak Vieri: sudah pilih `deepseek-v4.1-flash`, tapi `/model` berikutnya menandai
+  `op/gpt-6-luna` sebagai model aktif. Sebabnya urutan pilih model saat sinkron dari web
+  mendahulukan `res.model` (model aktif panel web) di atas `cfg.model` (pilihan pengguna).
+- `src/repl.mjs`: `pickModelAfterSync(res, cfg)` — pilihan lokal menang selama model itu masih
+  aktif di web; kalau dinonaktifkan di panel Configuration → Model, CLI ikut model aktif web.
+  `baseUrl` + `cred` mengikuti entri model yang terpilih.
+- Dipakai satu jalur di `/model` (TUI), `/model` baris-per-baris, dan `/model refresh`.
+- Versi 1.7.1 diumumkan di situs akun (`data/cli-release.json`, `webapp/data/vkagent-cli-min-version.json`)
+  sehingga CLI 1.7.0 diminta `vkagent-ai update`.
+- Uji baru di `test/models.mjs`: pilihan lokal bertahan setelah sinkron ulang, dan pilihan lokal
+  yang dinonaktifkan di web ikut ke model aktif web (10 uji lulus).
+
 ## [1.7.0] — 2026-12-29
 
 WAJIB UPDATE: CLI yang belum diperbarui tidak bisa mengakses daftar model di web VK Agent 2.0.

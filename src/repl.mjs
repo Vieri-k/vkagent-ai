@@ -174,6 +174,24 @@ export function entriesFromHistory(messages = []) {
  * gagal (offline/token dicabut) pemanggil tetap memakai cache `cfg.models`.
  * @returns {Promise<{ok: boolean, count?: number, model?: string, error?: string}>}
  */
+/**
+ * Tentukan model + kredensial yang dipakai setelah daftar model disinkron dari web.
+ * Pilihan lokal (cfg.model) MENANG selama model itu masih aktif di web; hanya kalau model
+ * pilihannya sudah dinonaktifkan di panel web, CLI ikut model aktif di web lalu model pertama.
+ */
+export function pickModelAfterSync(res, cfg = {}) {
+  const models = Array.isArray(res.models) ? res.models : [];
+  const names = models.map((m) => m.model).filter(Boolean);
+  const chosen =
+    [cfg.model, res.model, names[0]].find((n) => n && names.includes(n)) || cfg.model || names[0] || res.model || "";
+  const hit = models.find((m) => m.model === chosen) || {};
+  return {
+    model: chosen,
+    baseUrl: hit.baseUrl || res.baseUrl || cfg.baseUrl,
+    cred: hit.cred || res.cred || cfg.cred,
+  };
+}
+
 export async function refreshActiveModels(cfg, { timeoutMs = 4000 } = {}) {
   if (!cfg.siteUrl) return { ok: false, error: "siteUrl kosong" };
   if (!cfg.cliToken) return { ok: false, error: "belum login" };
@@ -182,12 +200,12 @@ export async function refreshActiveModels(cfg, { timeoutMs = 4000 } = {}) {
   if (!res.ok) return { ok: false, code: res.code, error: res.error || "tidak diketahui" };
   const names = res.models.map((m) => m.model).filter(Boolean);
   if (!names.length) return { ok: false, error: "daftar model aktif di web kosong" };
-  const keep = names.includes(res.model) ? res.model : names.includes(cfg.model) ? cfg.model : names[0];
+  const pick = pickModelAfterSync(res, cfg);
   await saveConfig({
-    baseUrl: res.baseUrl || cfg.baseUrl,
-    cred: res.cred || cfg.cred,
+    baseUrl: pick.baseUrl,
+    cred: pick.cred,
     models: res.models,
-    model: keep,
+    model: pick.model,
   });
   const fresh = await loadConfig();
   Object.assign(cfg, { baseUrl: fresh.baseUrl, cred: fresh.cred, model: fresh.model, models: fresh.models });
@@ -333,9 +351,8 @@ async function startTuiRepl({ cfg, resume, policy, version, splashDone }) {
             tui.add({ kind: "error", text: (res.code === OUTDATED_CODE ? "" : "Gagal ambil daftar model: ") + (res.error || "tidak diketahui") });
             return true;
           }
-          const names = res.models.map((m) => m.model);
-          const keep = names.includes(cfg.model) ? cfg.model : names.includes(res.model) ? res.model : names[0] || cfg.model;
-          await saveConfig({ baseUrl: res.baseUrl || cfg.baseUrl, cred: res.cred || cfg.cred, models: res.models, model: keep });
+          const pick = pickModelAfterSync(res, cfg);
+          await saveConfig({ baseUrl: pick.baseUrl, cred: pick.cred, models: res.models, model: pick.model });
           const fresh = await loadConfig();
           Object.assign(cfg, { baseUrl: fresh.baseUrl, cred: fresh.cred, model: fresh.model, models: fresh.models });
           tui.add({ kind: "info", text: `Model dari web: ${fresh.models.length} tersedia, aktif ${fresh.model}` });
@@ -615,9 +632,8 @@ async function startPlainRepl({ cfg, resume, policy }) {
             console.log((res.code === OUTDATED_CODE ? "" : "Gagal ambil daftar model: ") + (res.error || "tidak diketahui"));
             return;
           }
-          const names = res.models.map((m) => m.model);
-          const keep = names.includes(cfg.model) ? cfg.model : names.includes(res.model) ? res.model : names[0] || cfg.model;
-          await saveConfig({ baseUrl: res.baseUrl || cfg.baseUrl, cred: res.cred || cfg.cred, models: res.models, model: keep });
+          const pick = pickModelAfterSync(res, cfg);
+          await saveConfig({ baseUrl: pick.baseUrl, cred: pick.cred, models: res.models, model: pick.model });
           const fresh = await loadConfig();
           Object.assign(cfg, { baseUrl: fresh.baseUrl, cred: fresh.cred, model: fresh.model, models: fresh.models });
           console.log(`Model dari web: ${fresh.models.length} tersedia, aktif ${fresh.model}`);

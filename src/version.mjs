@@ -1,5 +1,5 @@
 // Versi CLI + aturan wajib-update. Server menolak daftar model kalau versi CLI di bawah rilis.
-export const CLI_VERSION = "1.7.0";
+export const CLI_VERSION = "1.7.1";
 export const UPDATE_COMMAND = "vkagent-ai update";
 
 /** "1.10.0" > "1.9.0" — bandingkan per angka, bukan string. */

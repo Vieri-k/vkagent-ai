@@ -144,6 +144,37 @@ await check("web mengaktifkan 2 model lagi: /model ikut berubah", async () => {
   assert.equal(cfg.model, "op/gpt-6.2-sol");
 });
 
+await check("pilihan model di CLI tidak dikembalikan ke model default web saat /model dibuka lagi", async () => {
+  // Bug v1.7.0: `/model 2` menyimpan deepseek-v4.1-flash, lalu `/model` menarik ulang daftar
+  // dan menimpa pilihan itu dengan model aktif web (op/gpt-6-luna). Pilihan lokal harus menang.
+  activeModels = [
+    { name: "op/gpt-6-luna", baseUrl: "https://gw.contoh/v1", cred: "sk_luna", model: "op/gpt-6-luna" },
+    { name: "deepseek-v4.1-flash", baseUrl: "https://gw.contoh/v1", cred: "sk_deep", model: "deepseek-v4.1-flash" },
+  ];
+  const cfg = await loadConfig();
+  cfg.model = "deepseek-v4.1-flash";
+  cfg.cred = "sk_deep";
+  const res = await refreshActiveModels(cfg);
+  assert.equal(res.ok, true);
+  assert.equal(res.count, 2);
+  assert.equal(cfg.model, "deepseek-v4.1-flash");
+  assert.equal(cfg.cred, "sk_deep");
+  const raw = JSON.parse(await fs.readFile(process.env.VKAGENT_AI_CONFIG, "utf8"));
+  assert.equal(raw.model, "deepseek-v4.1-flash");
+});
+
+await check("model pilihan lokal dinonaktifkan di web: CLI ikut model aktif web", async () => {
+  activeModels = [
+    { name: "op/gpt-6-luna", baseUrl: "https://gw.contoh/v1", cred: "sk_luna", model: "op/gpt-6-luna" },
+  ];
+  const cfg = await loadConfig();
+  cfg.model = "deepseek-v4.1-flash";
+  const res = await refreshActiveModels(cfg);
+  assert.equal(res.ok, true);
+  assert.equal(cfg.model, "op/gpt-6-luna");
+  assert.equal(cfg.cred, "sk_luna");
+});
+
 await check("web error 404: gagal dilaporkan, daftar cache tidak dihapus", async () => {
   configStatus = 404;
   const cfg = await loadConfig();
